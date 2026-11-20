@@ -57,25 +57,36 @@ pub enum FetchError {
     InvalidEndpoint,
     /// The reply failed transport or validation: wrong protocol version,
     /// wrong request id, a diagnostic, a result that does not answer `Show`,
-    /// or any other transport failure.
+    /// a control character in the payload, or any other transport failure.
     #[error("daemon response was invalid")]
     InvalidResponse,
-    /// The daemon speaks another protocol version. `result` is the validated
-    /// reply, so a caller can still render it as the TUI does.
+    /// The daemon refused the request because it speaks another protocol
+    /// version. `result` is the reply as received. A daemon puts its own
+    /// protocol version on such a reply, so `reply_version` is usually not
+    /// the version this client speaks; `ullage tui` words the reply as a
+    /// mismatch only when the two are equal, and as an invalid reply
+    /// otherwise.
     #[error("daemon supports control protocol version {supported_version}")]
     ProtocolMismatch {
         supported_version: u16,
+        reply_version: u16,
         result: Box<ControlResult>,
     },
-    /// The daemon answered `Show` with [`ControlResult::Error`]. `result` is
-    /// that reply, free of control characters.
+    /// The daemon answered with [`ControlResult::Error`]. The rules for a
+    /// request for every account accept no error reply, so this is the one
+    /// failure that is not a valid answer to `Show`: it has passed the
+    /// protocol version, request id, diagnostic, and control character
+    /// checks, and nothing else. `ullage tui` words it as an invalid reply.
     #[error("daemon answered with an error")]
     Daemon(Box<ControlResult>),
 }
 
 /// Asks the daemon for every account's snapshot once and validates the
-/// reply: protocol version, request id, no diagnostic, a result that answers
-/// `Show`, and no unsafe control characters.
+/// reply: request id, no diagnostic, protocol version, a result that answers
+/// `Show`, and no unsafe control characters. Two replies get their own
+/// [`FetchError`] although the rules for `Show` do not accept them: the
+/// protocol mismatch, which comes with the daemon's own protocol version, and
+/// the daemon error.
 pub fn fetch_usage(client: &dyn ControlClient) -> Result<UsageFetch, FetchError> {
     let command = Command::Tui(TuiArgs::default());
     let request_id = next_request_id();
@@ -86,15 +97,22 @@ pub fn fetch_usage(client: &dyn ControlClient) -> Result<UsageFetch, FetchError>
         _ => FetchError::InvalidResponse,
     })?;
     sanitize_partial_failure_controls(&mut response.result);
-    if response.version != CONTROL_PROTOCOL_VERSION
-        || response.request_id != request_id
-        || response.diagnostic.is_some()
-    {
+    if response.request_id != request_id || response.diagnostic.is_some() {
         return Err(FetchError::InvalidResponse);
     }
-    // A daemon error is never a valid answer to a request for every account
-    // (it can only name an account that was not found), so the command's own
-    // rules reject it; what it still has to be is free of control characters.
+    // Checked before the version: a daemon on another protocol version
+    // answers with its own version, and that reply is the only way to learn
+    // which version it supports.
+    if let ControlResult::ProtocolMismatch { supported_version } = response.result {
+        return Err(FetchError::ProtocolMismatch {
+            supported_version,
+            reply_version: response.version,
+            result: Box::new(response.result),
+        });
+    }
+    if response.version != CONTROL_PROTOCOL_VERSION {
+        return Err(FetchError::InvalidResponse);
+    }
     if matches!(response.result, ControlResult::Error(_)) {
         return if result_contains_unsafe_control(&response.result) {
             Err(FetchError::InvalidResponse)
@@ -110,12 +128,6 @@ pub fn fetch_usage(client: &dyn ControlClient) -> Result<UsageFetch, FetchError>
             snapshots,
             daemon_version: response.daemon_version,
         }),
-        ControlResult::ProtocolMismatch { supported_version } => {
-            Err(FetchError::ProtocolMismatch {
-                supported_version,
-                result: Box::new(ControlResult::ProtocolMismatch { supported_version }),
-            })
-        }
         _ => Err(FetchError::InvalidResponse),
     }
 }
@@ -422,7 +434,9 @@ pub enum ResetView {
     /// Under a day, the exact wait spelled out: `3h05m`, `12m`, `<1m`.
     Countdown(String),
     /// From a day to a week: seven dots, the days already counted off first,
-    /// then the part of a day, then each whole day still to wait.
+    /// then the part of a day, then each day still to wait. A part of a day
+    /// longer than sixteen hours is a [`DayDot::Left`], so a dot is not
+    /// always a full 24 hours.
     Days([DayDot; DAY_DOTS]),
     /// More than a week: the rounded-up number of days.
     Far(i64),
@@ -433,7 +447,8 @@ pub enum ResetView {
 pub enum DayDot {
     /// A day already counted off.
     Spent,
-    /// A whole day still to wait.
+    /// A day still to wait: a whole day, or a part of a day longer than
+    /// sixteen hours, which counts as a whole one.
     Left,
     /// Less than two hours of the last day remain.
     UnderTwoHours,

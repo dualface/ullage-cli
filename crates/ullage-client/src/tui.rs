@@ -29,7 +29,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ullage_core::QueryOutcome;
-use ullage_protocol::{ControlResult, SnapshotPayload};
+use ullage_protocol::{CONTROL_PROTOCOL_VERSION, ControlResult, SnapshotPayload};
 use unicode_width::UnicodeWidthStr;
 
 use self::cards::{
@@ -80,6 +80,17 @@ pub fn run_tui(client: &dyn ControlClient, args: &TuiArgs) -> RunOutput {
             return error_output(
                 ExitCode::Usage,
                 "invalid_control_socket",
+                OutputFormat::Table,
+            );
+        }
+        // A reply that carries another protocol version than this client
+        // speaks has always counted as invalid, a mismatch notice included.
+        Err(FetchError::ProtocolMismatch { reply_version, .. })
+            if reply_version != CONTROL_PROTOCOL_VERSION =>
+        {
+            return error_output(
+                ExitCode::ProtocolError,
+                "invalid_daemon_response",
                 OutputFormat::Table,
             );
         }

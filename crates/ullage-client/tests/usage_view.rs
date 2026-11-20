@@ -14,14 +14,17 @@ use ullage_protocol::{
     UsageWindowKind,
 };
 
-struct Daemon(ControlResult);
+struct Daemon {
+    version: u16,
+    result: ControlResult,
+}
 
 impl ControlClient for Daemon {
     fn send(&self, request: &ControlRequest) -> Result<ControlResponse, ClientError> {
         Ok(ControlResponse {
-            version: CONTROL_PROTOCOL_VERSION,
+            version: self.version,
             request_id: request.request_id.clone(),
-            result: self.0.clone(),
+            result: self.result.clone(),
             diagnostic: None,
             daemon_version: Some("0.3.5".into()),
         })
@@ -61,7 +64,11 @@ fn snapshot() -> SnapshotPayload {
 
 #[test]
 fn an_outside_crate_can_fetch_snapshots_build_cards_and_read_reset_times() {
-    let fetch = fetch_usage(&Daemon(ControlResult::Snapshots(vec![snapshot()]))).unwrap();
+    let fetch = fetch_usage(&Daemon {
+        version: CONTROL_PROTOCOL_VERSION,
+        result: ControlResult::Snapshots(vec![snapshot()]),
+    })
+    .unwrap();
     assert_eq!(fetch.daemon_version.as_deref(), Some("0.3.5"));
 
     let now = Utc.with_ymd_and_hms(2026, 9, 20, 12, 0, 0).unwrap();
@@ -84,17 +91,19 @@ fn an_outside_crate_can_fetch_snapshots_build_cards_and_read_reset_times() {
 }
 
 #[test]
-fn an_outside_crate_can_tell_the_failures_apart() {
-    let mismatch = fetch_usage(&Daemon(ControlResult::ProtocolMismatch {
-        supported_version: 3,
-    }))
+fn an_outside_crate_can_read_the_version_an_older_daemon_supports() {
+    // An older daemon answers with its own version on the envelope.
+    let mismatch = fetch_usage(&Daemon {
+        version: CONTROL_PROTOCOL_VERSION - 1,
+        result: ControlResult::ProtocolMismatch {
+            supported_version: CONTROL_PROTOCOL_VERSION - 1,
+        },
+    })
     .unwrap_err();
 
     assert!(matches!(
         mismatch,
-        FetchError::ProtocolMismatch {
-            supported_version: 3,
-            ..
-        }
+        FetchError::ProtocolMismatch { supported_version, .. }
+            if supported_version == CONTROL_PROTOCOL_VERSION - 1
     ));
 }

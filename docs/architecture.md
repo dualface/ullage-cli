@@ -75,12 +75,18 @@ UllageKit DTOs, Login Item helper, and signing layout.
 `ullage_cli::usage_view` (in `ullage-client`) decides what a subscription usage view shows, as
 data and independent of any drawing toolkit. It has three parts:
 
-- `fetch_usage` sends one all-account `Show` request through a `ControlClient`, validates the
-  reply by the rules `ullage tui` has always used (protocol version, request id, no diagnostic,
-  a result that answers `Show`, no control characters), and returns the snapshots with the
+- `fetch_usage` sends one all-account `Show` request through a `ControlClient` and validates the
+  reply by the rules `ullage tui` has always used (request id, no diagnostic, protocol version,
+  a result that answers `Show`, no control characters). It returns the snapshots with the
   daemon version. Failures are a `FetchError` that tells apart an unavailable daemon, an invalid
-  control endpoint, an invalid reply, a protocol mismatch (with the version the daemon
-  supports), and a daemon error; the last two keep the validated `ControlResult`.
+  control endpoint, an invalid reply, a protocol mismatch, and a daemon error. Two of these are
+  not valid answers to `Show` by those rules, and the error keeps the reply as received:
+  a protocol mismatch carries the version the daemon supports and the version on the reply's
+  envelope (a daemon on another version puts its own there), and a daemon error has passed only
+  the request id, diagnostic, version, and control character checks, because the rules for an
+  all-account `Show` accept no error reply. `ullage tui` words both as before: a mismatch on
+  the client's own envelope version as a protocol mismatch, every other case of the two as an
+  invalid reply.
 - `usage_cards` turns snapshots into cards in the TUI order (provider, then account, ignoring
   case). A card has a title (provider, optional plan, account), rows, and notices. A row has its
   name (without the prefix every row of the card repeats), a structured `Reading`, the `(off)`

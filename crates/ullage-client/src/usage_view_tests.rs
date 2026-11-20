@@ -689,6 +689,34 @@ fn control_characters_in_a_partial_failure_are_redacted_not_fatal() {
 
 #[test]
 fn a_daemon_on_another_protocol_version_keeps_the_version_it_supports() {
+    // The reply of a daemon that supports another version carries that
+    // version on the envelope, as the daemon builds it.
+    let error = fetch_with(|request| {
+        let mut response = respond(
+            request,
+            ControlResult::ProtocolMismatch {
+                supported_version: CONTROL_PROTOCOL_VERSION - 1,
+            },
+        )?;
+        response.version = CONTROL_PROTOCOL_VERSION - 1;
+        Ok(response)
+    })
+    .unwrap_err();
+
+    assert_eq!(
+        error,
+        FetchError::ProtocolMismatch {
+            supported_version: CONTROL_PROTOCOL_VERSION - 1,
+            reply_version: CONTROL_PROTOCOL_VERSION - 1,
+            result: Box::new(ControlResult::ProtocolMismatch {
+                supported_version: CONTROL_PROTOCOL_VERSION - 1,
+            }),
+        }
+    );
+}
+
+#[test]
+fn a_protocol_mismatch_on_the_clients_own_version_keeps_that_version_too() {
     let error = fetch_with(|request| {
         respond(
             request,
@@ -703,11 +731,29 @@ fn a_daemon_on_another_protocol_version_keeps_the_version_it_supports() {
         error,
         FetchError::ProtocolMismatch {
             supported_version: 7,
+            reply_version: CONTROL_PROTOCOL_VERSION,
             result: Box::new(ControlResult::ProtocolMismatch {
                 supported_version: 7,
             }),
         }
     );
+}
+
+#[test]
+fn a_protocol_mismatch_for_another_request_is_an_invalid_response() {
+    let error = fetch_with(|request| {
+        let mut response = respond(
+            request,
+            ControlResult::ProtocolMismatch {
+                supported_version: 7,
+            },
+        )?;
+        response.request_id = "someone else's".into();
+        Ok(response)
+    })
+    .unwrap_err();
+
+    assert_eq!(error, FetchError::InvalidResponse);
 }
 
 #[test]

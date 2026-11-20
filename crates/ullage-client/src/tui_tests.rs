@@ -163,6 +163,71 @@ fn a_refusal_or_a_mismatched_answer_leaves_the_readings_alone() {
     assert!(fetch_snapshots(&wrong_result).is_none());
 }
 
+/// What the first request shows when the daemon cannot give snapshots: the
+/// exit code and the first line of what the view writes to stderr.
+fn first_request_failure(
+    answer: fn(&ControlRequest) -> Result<ControlResponse, ClientError>,
+) -> (ExitCode, String) {
+    let output = run_tui(&StubDaemon { answer }, &TuiArgs::default());
+    assert_eq!(output.stdout, "");
+    (
+        output.code,
+        output.stderr.lines().next().unwrap().to_owned(),
+    )
+}
+
+#[test]
+fn the_first_request_reports_each_failure_as_it_always_has() {
+    let invalid = (ExitCode::ProtocolError, "error: invalid_daemon_response");
+    let cases: [(fn(&ControlRequest) -> _, _); 6] = [
+        (
+            |_| Err(ClientError::DaemonUnavailable),
+            (ExitCode::DaemonUnavailable, "error: daemon_unavailable"),
+        ),
+        (
+            |_| Err(ClientError::InvalidEndpoint),
+            (ExitCode::Usage, "error: invalid_control_socket"),
+        ),
+        (|_| Err(ClientError::InvalidResponse), invalid),
+        (
+            |request| {
+                let mut response = snapshots_response(request)?;
+                response.result = ControlResult::Error(ullage_protocol::ControlError::Storage);
+                Ok(response)
+            },
+            invalid,
+        ),
+        // A daemon on another protocol version answers with its own version
+        // on the envelope, which the view has always counted as invalid.
+        (
+            |request| {
+                let mut response = snapshots_response(request)?;
+                response.version = CONTROL_PROTOCOL_VERSION - 1;
+                response.result = ControlResult::ProtocolMismatch {
+                    supported_version: CONTROL_PROTOCOL_VERSION - 1,
+                };
+                Ok(response)
+            },
+            invalid,
+        ),
+        // A mismatch notice on the client's own version is shown as one.
+        (
+            |request| {
+                let mut response = snapshots_response(request)?;
+                response.result = ControlResult::ProtocolMismatch {
+                    supported_version: CONTROL_PROTOCOL_VERSION - 1,
+                };
+                Ok(response)
+            },
+            (ExitCode::ProtocolError, "error: protocol_mismatch"),
+        ),
+    ];
+
+    for (answer, (code, line)) in cases {
+        assert_eq!(first_request_failure(answer), (code, line.to_owned()));
+    }
+}
+
 #[test]
 fn every_card_line_is_exactly_the_card_width() {
     let card = Card {
