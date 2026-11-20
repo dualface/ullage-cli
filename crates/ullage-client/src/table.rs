@@ -11,6 +11,7 @@ use chrono::{DateTime, Utc};
 use unicode_width::UnicodeWidthStr;
 
 use crate::ColorMode;
+use crate::usage_view::{Reading, Severity};
 use ullage_core::summary::{SummaryRow, SummaryValue};
 
 const RESET: &str = "\x1b[0m";
@@ -30,9 +31,6 @@ pub(crate) const BAR_RENDER_WIDTH: usize = BAR_WIDTH + 2;
 const RESET_BAR_WIDTH: usize = 7;
 const SECONDS_PER_HOUR: i64 = 60 * 60;
 pub(crate) const SECONDS_PER_DAY: i64 = 24 * SECONDS_PER_HOUR;
-/// Remaining quota at or below which the bar turns red, then yellow.
-const CRITICAL_REMAINING: f64 = 0.10;
-const LOW_REMAINING: f64 = 0.25;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Palette {
@@ -436,6 +434,11 @@ pub(crate) struct SummaryCells {
     pub(crate) verb: &'static str,
     pub(crate) amount: String,
     pub(crate) suffix: &'static str,
+    /// The reading the verb and the amount spell out, for callers that need
+    /// its kind rather than its words.
+    pub(crate) reading: Reading,
+    /// Whether the row's metric is switched off, which `suffix` spells out.
+    pub(crate) disabled: bool,
     /// The table's fixed-width countdown field.
     resets: String,
     /// Seconds until the reset, for callers that format the wait themselves.
@@ -450,12 +453,14 @@ fn summary_cells(
 ) -> SummaryCells {
     let window = visible_cell_text(&row.window);
     let metric = visible_cell_text(&row.metric);
-    let (verb, amount) = summary_value_text(&row.value);
+    let reading = Reading::from_value(&row.value);
     SummaryCells {
         identity: compact_identity(&window, &metric, leftover_windows.contains(&window)),
-        verb,
-        amount,
+        verb: reading.verb(),
+        amount: reading.amount().to_owned(),
         suffix: if row.disabled { "(off)" } else { "" },
+        reading,
+        disabled: row.disabled,
         resets: row
             .resets_at
             .map(|resets_at| reset_bar((resets_at - now).num_seconds()))
@@ -533,53 +538,7 @@ fn strip_gpt_prefix(metric: &str) -> Option<&str> {
     (!rest.is_empty()).then_some(rest)
 }
 
-fn summary_value_text(value: &SummaryValue) -> (&'static str, String) {
-    match value {
-        SummaryValue::Remains(percent) => remains_text(*percent),
-        SummaryValue::Used(percent) => ("used", format_percent(*percent)),
-        SummaryValue::Balance { amount, currency } => {
-            ("balance", format_money(*amount, &currency.code))
-        }
-        SummaryValue::Spent {
-            amount, currency, ..
-        } => ("", format_money(*amount, &currency.code)),
-        SummaryValue::Credits { used, limit } => (
-            "credits",
-            match limit {
-                Some(limit) => format!("{} of {}", format_number(*used), format_number(*limit)),
-                None => format_number(*used),
-            },
-        ),
-        SummaryValue::CreditsUnlimited => ("credits", "unlimited".into()),
-        SummaryValue::Counted { used, limit } => (
-            "used",
-            match limit {
-                Some(limit) => format!("{} of {}", format_number(*used), format_number(*limit)),
-                None => format_number(*used),
-            },
-        ),
-        SummaryValue::Disabled => ("disabled", String::new()),
-    }
-}
-
-/// How much is left, in words when the number alone would mislead. `remains
-/// 0%` reads like a measurement that came back empty rather than like quota
-/// that is gone, and since the percentage is rounded it also covers everything
-/// under half a percent, which is still usable.
-fn remains_text(percent: f64) -> (&'static str, String) {
-    if !percent.is_finite() {
-        return ("remains", format_percent(percent));
-    }
-    if percent <= 0.0 {
-        return ("used up", String::new());
-    }
-    if percent < 0.5 {
-        return ("remains", "<1%".into());
-    }
-    ("remains", format_percent(percent))
-}
-
-fn format_percent(percent: f64) -> String {
+pub(crate) fn format_percent(percent: f64) -> String {
     if percent.is_finite() {
         format!("{}%", percent.round())
     } else {
@@ -587,7 +546,7 @@ fn format_percent(percent: f64) -> String {
     }
 }
 
-fn format_number(value: f64) -> String {
+pub(crate) fn format_number(value: f64) -> String {
     if value.is_finite() {
         format!("{value}")
     } else {
@@ -596,7 +555,7 @@ fn format_number(value: f64) -> String {
 }
 
 /// Formats an amount with its currency symbol, falling back to the raw code.
-fn format_money(amount: f64, code: &str) -> String {
+pub(crate) fn format_money(amount: f64, code: &str) -> String {
     if !amount.is_finite() {
         return "-".into();
     }
@@ -690,26 +649,8 @@ pub(crate) fn progress_bar(remaining_ratio: f64) -> String {
     bar
 }
 
-/// How alarming a remaining quota is, shared by every view that colors one.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Severity {
-    Ample,
-    Low,
-    Critical,
-}
-
-pub(crate) fn remaining_severity(remaining_ratio: f64) -> Severity {
-    if remaining_ratio <= CRITICAL_REMAINING {
-        Severity::Critical
-    } else if remaining_ratio <= LOW_REMAINING {
-        Severity::Low
-    } else {
-        Severity::Ample
-    }
-}
-
 fn bar_style(remaining_ratio: f64) -> Style {
-    match remaining_severity(remaining_ratio) {
+    match Severity::of(remaining_ratio) {
         Severity::Critical => Style::Error,
         Severity::Low => Style::Warning,
         Severity::Ample => Style::Plain,
@@ -995,6 +936,11 @@ mod tests {
         );
         assert!(block.contains("monthly-usage"), "{block}");
         assert!(block.contains("monthly spend"), "{block}");
+    }
+
+    fn remains_text(percent: f64) -> (&'static str, String) {
+        let reading = Reading::from_value(&SummaryValue::Remains(percent));
+        (reading.verb(), reading.amount().to_owned())
     }
 
     #[test]

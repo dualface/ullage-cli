@@ -5,10 +5,13 @@ use std::time::Duration;
 use chrono::{DateTime, TimeZone, Utc};
 use crossterm::event::{KeyModifiers, MouseButton, MouseEventKind};
 use ratatui::backend::TestBackend;
-use ullage_protocol::{ControlResponse, ProviderId, SubscriptionUsage};
+use ullage_protocol::{
+    CONTROL_PROTOCOL_VERSION, ControlRequest, ControlResponse, ProviderId, SubscriptionUsage,
+};
 
 use super::cards::*;
 use super::*;
+use crate::ClientError;
 
 fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 9, 20, 12, 0, 0).unwrap()

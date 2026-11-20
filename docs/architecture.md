@@ -49,7 +49,8 @@ direction rather than every composition-root edge; the complete direct workspace
 - `ullage-http`: loopback, Tailscale, or private-LAN HTTP query and pairing transport with explicit
   or automatic multi-address binding, Host/Origin checks, per-IP pairing limits, and per-account
   probe cooldown. Assembled only by `ullage-cli`; device state remains owned by `ullage-daemon`.
-- `ullage-client`: command-line client of the local control protocol.
+- `ullage-client`: command-line client of the local control protocol. Its public `usage_view`
+  module is the shared source of what a usage view shows (see "Usage view data").
 - `ullage-cli`: single executable composition root for the CLI client and daemon process.
 
 The CLI exposes daemon lifecycle, provider, account, authentication, probe,
@@ -68,6 +69,32 @@ API, and embeds a release `ullage` binary from this workspace at bundle time.
 
 See that repository's `docs/architecture.md` for the AppKit/SwiftUI shell,
 UllageKit DTOs, Login Item helper, and signing layout.
+
+## Usage view data
+
+`ullage_cli::usage_view` (in `ullage-client`) decides what a subscription usage view shows, as
+data and independent of any drawing toolkit. It has three parts:
+
+- `fetch_usage` sends one all-account `Show` request through a `ControlClient`, validates the
+  reply by the rules `ullage tui` has always used (protocol version, request id, no diagnostic,
+  a result that answers `Show`, no control characters), and returns the snapshots with the
+  daemon version. Failures are a `FetchError` that tells apart an unavailable daemon, an invalid
+  control endpoint, an invalid reply, a protocol mismatch (with the version the daemon
+  supports), and a daemon error; the last two keep the validated `ControlResult`.
+- `usage_cards` turns snapshots into cards in the TUI order (provider, then account, ignoring
+  case). A card has a title (provider, optional plan, account), rows, and notices. A row has its
+  name (without the prefix every row of the card repeats), a structured `Reading`, the `(off)`
+  flag, the seconds until reset, the remaining ratio, and a `Severity`. The `Reading` is a kind
+  plus the formatted number, never a finished sentence, so each client words it in its own way.
+- `reset_view` turns a number of seconds into a `ResetView`: a countdown text under a day,
+  seven `DayDot`s from one to seven days, and a rounded-up day count beyond that.
+
+There are two consumers. `ullage tui` words the model for a terminal (`remains 83%`, `used up`).
+`ullage-win`, the Windows floating window in its own repository, draws it with its own UI
+and its own wording. It depends on `ullage-client` and `ullage-protocol` (plus a compatible
+`chrono` for the current time) through a git dependency pinned to a commit with `rev`, so a
+change to this module reaches it only when that `rev` is moved. `ullage-win` needs neither
+`ullage-core` nor `ratatui` in its own dependency list.
 
 ## Dependency rules
 

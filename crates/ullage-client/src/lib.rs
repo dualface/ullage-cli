@@ -24,6 +24,7 @@ mod service;
 mod table;
 mod transport;
 mod tui;
+pub mod usage_view;
 mod validate;
 
 #[cfg(test)]

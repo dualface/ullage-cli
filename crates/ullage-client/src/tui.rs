@@ -29,7 +29,7 @@ use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::Paragraph;
 use ullage_core::QueryOutcome;
-use ullage_protocol::{CONTROL_PROTOCOL_VERSION, ControlRequest, ControlResult, SnapshotPayload};
+use ullage_protocol::{ControlResult, SnapshotPayload};
 use unicode_width::UnicodeWidthStr;
 
 use self::cards::{
@@ -37,11 +37,11 @@ use self::cards::{
     preferred_card_width,
 };
 use self::preferences::{Layout, Preferences};
-use crate::errors::{error_output, result_exit_code, sanitize_partial_failure_controls};
+use crate::errors::{error_output, result_exit_code};
 use crate::render::{MetricFilterChoice, RenderView, render_result};
+use crate::usage_view::{FetchError, fetch_usage};
 use crate::{
-    ClientError, ColorMode, Command, ControlClient, ExitCode, OutputFormat, RunOutput, TuiArgs,
-    daemon_upgrade_notice, next_request_id, response_matches_command, to_control_command,
+    ColorMode, ControlClient, ExitCode, OutputFormat, RunOutput, TuiArgs, daemon_upgrade_notice,
 };
 
 /// Rows a single wheel notch scrolls.
@@ -67,54 +67,26 @@ const REFRESH_MARKERS: [char; 5] = ['○', '◔', '◑', '◕', '●'];
 
 /// Loads all snapshots, then owns the terminal until the user exits.
 pub fn run_tui(client: &dyn ControlClient, args: &TuiArgs) -> RunOutput {
-    let command = Command::Tui(args.clone());
-    let request_id = next_request_id();
-    let request = ControlRequest::new(&request_id, to_control_command(&command));
-    let mut response = match client.send(&request) {
-        Ok(response) => response,
-        Err(ClientError::DaemonUnavailable) => {
+    let fetch = match fetch_usage(client) {
+        Ok(fetch) => fetch,
+        Err(FetchError::DaemonUnavailable) => {
             return error_output(
                 ExitCode::DaemonUnavailable,
                 "daemon_unavailable",
                 OutputFormat::Table,
             );
         }
-        Err(ClientError::InvalidEndpoint) => {
+        Err(FetchError::InvalidEndpoint) => {
             return error_output(
                 ExitCode::Usage,
                 "invalid_control_socket",
                 OutputFormat::Table,
             );
         }
-        Err(_) => {
-            return error_output(
-                ExitCode::ProtocolError,
-                "invalid_daemon_response",
-                OutputFormat::Table,
-            );
-        }
-    };
-    sanitize_partial_failure_controls(&mut response.result);
-    if response.version != CONTROL_PROTOCOL_VERSION
-        || response.request_id != request_id
-        || response.diagnostic.is_some()
-        || !response_matches_command(&command, &response.result)
-    {
-        return error_output(
-            ExitCode::ProtocolError,
-            "invalid_daemon_response",
-            OutputFormat::Table,
-        );
-    }
-    let upgrade_notice = daemon_upgrade_notice(response.daemon_version.as_deref())
-        .map(|notice| format!("{notice}\n"))
-        .unwrap_or_default();
-    let snapshots = match response.result {
-        ControlResult::Snapshots(snapshots) => snapshots,
-        result => {
+        Err(FetchError::ProtocolMismatch { result, .. }) => {
             let metric_choice = MetricFilterChoice::default();
             return render_result(
-                result,
+                *result,
                 OutputFormat::Table,
                 false,
                 false,
@@ -126,9 +98,20 @@ pub fn run_tui(client: &dyn ControlClient, args: &TuiArgs) -> RunOutput {
                 },
             );
         }
+        // A daemon error is no valid answer to a request for every account,
+        // so the view reports it like any other unusable reply.
+        Err(FetchError::InvalidResponse | FetchError::Daemon(_)) => {
+            return error_output(
+                ExitCode::ProtocolError,
+                "invalid_daemon_response",
+                OutputFormat::Table,
+            );
+        }
     };
-
-    match run_terminal(client, snapshots, args.vertical) {
+    let upgrade_notice = daemon_upgrade_notice(fetch.daemon_version.as_deref())
+        .map(|notice| format!("{notice}\n"))
+        .unwrap_or_default();
+    match run_terminal(client, fetch.snapshots, args.vertical) {
         // The exit code describes the last snapshots the view held, not the
         // ones it opened with.
         Ok(snapshots) => RunOutput {
@@ -144,22 +127,7 @@ pub fn run_tui(client: &dyn ControlClient, args: &TuiArgs) -> RunOutput {
 /// unusable. A refresh that fails changes nothing on screen: the view keeps
 /// the readings it has and tries again at the next interval.
 fn fetch_snapshots(client: &dyn ControlClient) -> Option<Vec<SnapshotPayload>> {
-    let command = Command::Tui(TuiArgs::default());
-    let request_id = next_request_id();
-    let request = ControlRequest::new(&request_id, to_control_command(&command));
-    let mut response = client.send(&request).ok()?;
-    sanitize_partial_failure_controls(&mut response.result);
-    if response.version != CONTROL_PROTOCOL_VERSION
-        || response.request_id != request_id
-        || response.diagnostic.is_some()
-        || !response_matches_command(&command, &response.result)
-    {
-        return None;
-    }
-    match response.result {
-        ControlResult::Snapshots(snapshots) => Some(snapshots),
-        _ => None,
-    }
+    fetch_usage(client).ok().map(|fetch| fetch.snapshots)
 }
 
 fn snapshots_exit_code(snapshots: &[SnapshotPayload]) -> ExitCode {

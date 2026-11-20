@@ -1,8 +1,8 @@
 use chrono::{DateTime, TimeZone, Utc};
 use ullage_core::summary::{SummaryRow, SummaryValue, UsageSummary};
-use ullage_protocol::{ProviderId, QueryOutcome, SnapshotPayload, SubscriptionUsage};
 
 use super::*;
+use crate::usage_view::usage_rows;
 
 fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 9, 20, 12, 0, 0).unwrap()
@@ -33,6 +33,10 @@ fn card_with_rows(rows: Vec<CardRow>) -> Card {
         rows,
         notices: Vec::new(),
     }
+}
+
+fn rows(summary: &UsageSummary, now: DateTime<Utc>) -> Vec<CardRow> {
+    usage_rows(summary, now).iter().map(card_row).collect()
 }
 
 fn line_text(line: &Line<'_>) -> String {
@@ -86,146 +90,6 @@ fn rows_reuse_the_table_identity_reading_and_row_filter() {
     assert_eq!(rows[0].verb, "remains");
     assert_eq!(rows[0].amount, "91%");
     assert_eq!(rows[0].resets.as_deref(), Some("3h05m"));
-}
-
-/// A window whose metric the summary keeps, so the identity reads
-/// `<window>-<metric>` the way Cursor's monthly windows do.
-fn named_row(window: &str, metric: &str, percent: f64) -> SummaryRow {
-    SummaryRow {
-        window: window.into(),
-        metric: metric.into(),
-        value: SummaryValue::Remains(percent),
-        resets_at: None,
-        remaining_ratio: Some(percent / 100.0),
-        disabled: false,
-    }
-}
-
-#[test]
-fn a_prefix_every_row_repeats_is_dropped_with_its_separator() {
-    // "api" survives compaction as `<window>-api`; "Codex" would collapse
-    // to the bare window name and leave nothing to strip the prefix from.
-    let rows = rows(
-        &summary(vec![
-            named_row("monthly", "auto", 91.0),
-            named_row("monthly", "api", 40.0),
-        ]),
-        now(),
-    );
-
-    let identities = rows
-        .iter()
-        .map(|row| row.identity.as_str())
-        .collect::<Vec<_>>();
-    assert_eq!(identities, ["auto", "api"]);
-}
-
-#[test]
-fn the_shared_prefix_stays_when_a_row_would_lose_its_whole_name() {
-    // `monthly` alone has nothing behind the prefix, so dropping it would
-    // leave that row nameless.
-    let mut rows = vec![
-        row("monthly-auto", "remains", "91%", None),
-        row("monthly", "remains", "40%", None),
-    ];
-
-    strip_shared_prefix(&mut rows);
-
-    let identities = rows
-        .iter()
-        .map(|row| row.identity.as_str())
-        .collect::<Vec<_>>();
-    assert_eq!(identities, ["monthly-auto", "monthly"]);
-}
-
-#[test]
-fn a_prefix_shared_through_several_segments_is_dropped_whole() {
-    let mut rows = vec![
-        row("monthly-on demand-auto", "remains", "91%", None),
-        row("monthly-on demand-api", "remains", "40%", None),
-    ];
-
-    strip_shared_prefix(&mut rows);
-
-    let identities = rows
-        .iter()
-        .map(|row| row.identity.as_str())
-        .collect::<Vec<_>>();
-    assert_eq!(identities, ["auto", "api"]);
-}
-
-#[test]
-fn a_single_row_card_keeps_its_full_name() {
-    let rows = rows(&summary(vec![named_row("monthly", "auto", 91.0)]), now());
-
-    assert_eq!(rows[0].identity, "monthly-auto");
-}
-
-#[test]
-fn rows_with_nothing_in_common_are_left_alone() {
-    let rows = rows(
-        &summary(vec![
-            usage_row("5h", 91.0, 3_600),
-            usage_row("weekly", 40.0, 3_600),
-        ]),
-        now(),
-    );
-
-    let identities = rows
-        .iter()
-        .map(|row| row.identity.as_str())
-        .collect::<Vec<_>>();
-    assert_eq!(identities, ["5h", "weekly"]);
-}
-
-fn snapshot(provider: &str, account_id: &str) -> SnapshotPayload {
-    SnapshotPayload {
-        account_id: account_id.into(),
-        usage: QueryOutcome::Complete {
-            data: SubscriptionUsage {
-                provider: ProviderId::new(provider),
-                account_label: None,
-                plan: None,
-                subscription_expires_at: None,
-                observed_at: now(),
-                windows: Vec::new(),
-            },
-        },
-        last_success_at: now(),
-        stale: false,
-        last_error: None,
-        last_error_at: None,
-        metrics: Vec::new(),
-    }
-}
-
-#[test]
-fn cards_are_ordered_by_provider_then_account() {
-    let cards = cards(
-        &[
-            snapshot("cursor", "work"),
-            snapshot("claude", "personal"),
-            snapshot("Claude", "Backup"),
-            snapshot("claude", "alpha"),
-        ],
-        now(),
-    );
-
-    // Case decides nothing: `Backup` sorts before `alpha`, and `Claude`
-    // stays with `claude`.
-    let order = cards
-        .iter()
-        .map(|card| (card.title.provider.as_str(), card.title.account.as_str()))
-        .collect::<Vec<_>>();
-    assert_eq!(
-        order,
-        [
-            ("claude", "alpha"),
-            ("Claude", "Backup"),
-            ("claude", "personal"),
-            ("cursor", "work")
-        ]
-    );
 }
 
 #[test]

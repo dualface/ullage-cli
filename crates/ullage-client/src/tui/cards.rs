@@ -12,16 +12,12 @@ use chrono::{DateTime, Utc};
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span};
-use ullage_core::QueryOutcome;
-use ullage_core::summary::UsageSummary;
-use ullage_protocol::{SnapshotPayload, SubscriptionUsage};
+use ullage_protocol::SnapshotPayload;
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 
-use crate::render::MetricFilterChoice;
-use crate::sanitize_cell;
-use crate::table::{
-    SECONDS_PER_DAY, Severity, SummaryCells, collect_summary_cells, countdown_text,
-    remaining_severity,
+use crate::usage_view::{
+    DayDot, ResetView, Severity, UsageCard, UsageNotice, UsageRow, UsageTitle, reset_view,
+    usage_cards,
 };
 
 const PREFERRED_CARD_WIDTH: u16 = 42;
@@ -433,7 +429,7 @@ fn minimal_line(row: &CardRow, width: u16) -> Line<'static> {
 }
 
 fn amount_style(row: &CardRow) -> Style {
-    match row.ratio.map(remaining_severity) {
+    match row.ratio.map(Severity::of) {
         Some(Severity::Critical) => Style::default().fg(Color::Red),
         Some(Severity::Low) => Style::default().fg(Color::Yellow),
         Some(Severity::Ample) => Style::default().fg(Color::Green),
@@ -519,12 +515,7 @@ impl Card {
 
 /// The three names that identify a subscription, kept apart so each can be
 /// styled on its own.
-#[derive(Debug)]
-pub(crate) struct CardTitle {
-    pub(crate) provider: String,
-    pub(crate) plan: Option<String>,
-    pub(crate) account: String,
-}
+pub(crate) type CardTitle = UsageTitle;
 
 #[derive(Debug)]
 pub(crate) struct CardRow {
@@ -536,175 +527,62 @@ pub(crate) struct CardRow {
     pub(crate) ratio: Option<f64>,
 }
 
+/// The cards of the view: the shared usage model, worded for a terminal.
 pub(crate) fn cards(snapshots: &[SnapshotPayload], now: DateTime<Utc>) -> Vec<Card> {
-    let mut cards = snapshots
-        .iter()
-        .map(|snapshot| card(snapshot, now))
-        .collect::<Vec<_>>();
-    // The daemon hands the snapshots over in its own order, which changes as
-    // accounts are added; the view reads better when a subscription sits
-    // where it sat last time.
-    cards.sort_by_key(|card| sort_key(&card.title));
-    cards
+    usage_cards(snapshots, now).iter().map(card).collect()
 }
 
-/// Provider first, then account, neither case deciding the order. The
-/// original spelling breaks a tie so two accounts differing only in case
-/// keep a stable order.
-fn sort_key(title: &CardTitle) -> (String, String, String, String) {
-    (
-        title.provider.to_lowercase(),
-        title.account.to_lowercase(),
-        title.provider.clone(),
-        title.account.clone(),
-    )
-}
-
-fn card(snapshot: &SnapshotPayload, now: DateTime<Utc>) -> Card {
-    let usage = usage_data(&snapshot.usage);
-    let summary = MetricFilterChoice::default()
-        .for_saved(&snapshot.metrics)
-        .summarize(usage);
-    let mut notices = Vec::new();
-    if snapshot.stale {
-        notices.push("! stale snapshot".into());
-    }
-    if summary.limit_reached {
-        notices.push("! limit reached".into());
-    }
-    if let QueryOutcome::Partial { failures, .. } = &snapshot.usage {
-        notices.push(format!("! {} item(s) unavailable", failures.len()));
-    }
-    if summary.rows.is_empty() {
-        notices.push("! no summarized metrics".into());
-    }
+fn card(card: &UsageCard) -> Card {
     Card {
-        title: card_title(usage, &snapshot.account_id),
-        rows: rows(&summary, now),
-        notices,
+        title: card.title.clone(),
+        rows: card.rows.iter().map(card_row).collect(),
+        notices: card.notices.iter().map(notice_text).collect(),
     }
 }
 
-fn card_title(usage: &SubscriptionUsage, account_id: &str) -> CardTitle {
-    CardTitle {
-        provider: sanitize_cell(usage.provider.as_str()).to_owned(),
-        plan: usage
-            .plan
-            .as_deref()
-            .filter(|plan| !plan.trim().is_empty())
-            .map(|plan| sanitize_cell(plan).to_owned()),
-        account: sanitize_cell(account_id).to_owned(),
+fn notice_text(notice: &UsageNotice) -> String {
+    match notice {
+        UsageNotice::Stale => "! stale snapshot".into(),
+        UsageNotice::LimitReached => "! limit reached".into(),
+        UsageNotice::Unavailable(count) => format!("! {count} item(s) unavailable"),
+        UsageNotice::NoMetrics => "! no summarized metrics".into(),
     }
 }
 
-/// Reuses the table's cells, so the view names windows, metrics, and readings
-/// exactly as `show` does, and hides the same rows.
-pub(crate) fn rows(summary: &UsageSummary, now: DateTime<Utc>) -> Vec<CardRow> {
-    let mut rows = summary_rows(summary, now);
-    strip_shared_prefix(&mut rows);
-    rows
-}
-
-fn summary_rows(summary: &UsageSummary, now: DateTime<Utc>) -> Vec<CardRow> {
-    collect_summary_cells(&summary.rows, now)
-        .into_iter()
-        .map(|cell| {
-            let SummaryCells {
-                identity,
-                verb,
-                amount,
-                suffix,
-                resets_in,
-                remaining_ratio,
-                ..
-            } = cell;
-            CardRow {
-                identity,
-                verb,
-                amount,
-                suffix,
-                resets: resets_in.map(reset_text),
-                ratio: remaining_ratio,
-            }
-        })
-        .collect()
-}
-
-/// The characters that join a window to a metric in a row's name.
-const NAME_SEPARATORS: [char; 3] = ['-', '_', ' '];
-
-/// Drops a leading name every row of the card repeats, with the separator
-/// behind it: Cursor calls all of its windows `monthly-...`, and the word
-/// says nothing once it is on every row. A card keeps the name when a row
-/// would be left with nothing of its own, and a single-row card keeps it
-/// too, because there is no repetition to remove.
-pub(crate) fn strip_shared_prefix(rows: &mut [CardRow]) {
-    while let Some(prefix) = shared_prefix(rows) {
-        for row in rows.iter_mut() {
-            row.identity = row.identity[prefix..]
-                .trim_start_matches(NAME_SEPARATORS)
-                .to_owned();
-        }
+/// Words the row's reading the way `show` does: a verb, then the number.
+pub(crate) fn card_row(row: &UsageRow) -> CardRow {
+    CardRow {
+        identity: row.name.clone(),
+        verb: row.reading.verb(),
+        amount: row.reading.amount().to_owned(),
+        suffix: if row.off { "(off)" } else { "" },
+        resets: row.resets_in.map(reset_text),
+        ratio: row.remaining_ratio,
     }
 }
 
-/// The length of the leading segment every row shares, when dropping it
-/// leaves each row a name.
-fn shared_prefix(rows: &[CardRow]) -> Option<usize> {
-    if rows.len() < 2 {
-        return None;
-    }
-    let first = rows.first()?.identity.as_str();
-    let prefix = first.find(NAME_SEPARATORS)?;
-    if prefix == 0 {
-        return None;
-    }
-    rows.iter()
-        .all(|row| {
-            row.identity.get(..prefix) == Some(&first[..prefix])
-                && !row.identity[prefix..]
-                    .trim_start_matches(NAME_SEPARATORS)
-                    .is_empty()
-                && row.identity[prefix..].starts_with(NAME_SEPARATORS)
-        })
-        .then_some(prefix)
-}
-
-/// How long until the window resets. Under a day the exact wait is worth
-/// more than the scale, so it is spelled out (`3h05m`, `12m`, `<1m`). From a
-/// full day on, each whole day lights one of seven dots. A partial day sits
-/// before the whole days: `○` below two hours, `◔` below six, `◕` through
-/// sixteen, and `◉` above sixteen (`◦◦◦◦◦◔◉` for 26 hours). Beyond a week,
-/// the rounded-up day count sits centered between two diamonds (`◆ 23d ◆`).
+/// How long until the window resets, drawn as characters. Under a day the
+/// exact wait is spelled out (`3h05m`, `12m`, `<1m`). From a full day on,
+/// each day lights one of seven dots: `◦` for a day counted off, `◉` for a
+/// whole day to wait, and for a partial day `○` below two hours, `◔` below
+/// six, and `◕` through sixteen (`◦◦◦◦◦◔◉` for 26 hours). Beyond a week, the
+/// rounded-up day count sits centered between two diamonds (`◆ 23d ◆`).
 fn reset_text(seconds: i64) -> String {
-    let seconds = seconds.max(0);
-    if seconds < SECONDS_PER_DAY {
-        return countdown_text(seconds);
+    match reset_view(seconds) {
+        ResetView::Countdown(text) => text,
+        ResetView::Days(dots) => dots.into_iter().map(day_dot).collect(),
+        ResetView::Far(days) => diamond_field(&format!("{days}d")),
     }
-    // Spelled out rather than `seconds + SECONDS_PER_DAY - 1` so a reset
-    // near `i64::MAX` cannot overflow.
-    let whole_days = seconds / SECONDS_PER_DAY;
-    let remainder = seconds % SECONDS_PER_DAY;
-    let days = whole_days + i64::from(remainder != 0);
-    if days > RESET_FIELD_WIDTH as i64 {
-        return diamond_field(&format!("{days}d"));
+}
+
+fn day_dot(dot: DayDot) -> char {
+    match dot {
+        DayDot::Spent => DAY_EMPTY,
+        DayDot::Left => DAY_LEFT,
+        DayDot::UnderTwoHours => '○',
+        DayDot::UnderSixHours => '◔',
+        DayDot::UpToSixteenHours => '◕',
     }
-    let mut dots = DAY_EMPTY
-        .to_string()
-        .repeat(RESET_FIELD_WIDTH - days as usize);
-    if remainder != 0 {
-        dots.push(if remainder < 2 * 3_600 {
-            '○'
-        } else if remainder < 6 * 3_600 {
-            '◔'
-        } else if remainder <= 16 * 3_600 {
-            '◕'
-        } else {
-            DAY_LEFT
-        });
-    }
-    dots.push_str(&DAY_LEFT.to_string().repeat(whole_days as usize));
-    dots
 }
 
 /// `◆ 23d ◆`: the day count centered in a [`RESET_FIELD_WIDTH`]-cell field
@@ -717,12 +595,6 @@ fn diamond_field(text: &str) -> String {
     let pad = RESET_FIELD_WIDTH.saturating_sub(text.chars().count() + 2);
     let left = pad.div_ceil(2);
     format!("◆{}{}{}◆", " ".repeat(left), text, " ".repeat(pad - left))
-}
-
-fn usage_data(outcome: &QueryOutcome<SubscriptionUsage>) -> &SubscriptionUsage {
-    match outcome {
-        QueryOutcome::Complete { data } | QueryOutcome::Partial { data, .. } => data,
-    }
 }
 
 pub(crate) fn card_rects(
