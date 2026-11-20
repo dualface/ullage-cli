@@ -740,6 +740,23 @@ fn a_protocol_mismatch_on_the_clients_own_version_keeps_that_version_too() {
 }
 
 #[test]
+fn a_protocol_mismatch_that_names_two_versions_is_an_invalid_response() {
+    let error = fetch_with(|request| {
+        let mut response = respond(
+            request,
+            ControlResult::ProtocolMismatch {
+                supported_version: CONTROL_PROTOCOL_VERSION,
+            },
+        )?;
+        response.version = CONTROL_PROTOCOL_VERSION - 1;
+        Ok(response)
+    })
+    .unwrap_err();
+
+    assert_eq!(error, FetchError::InvalidResponse);
+}
+
+#[test]
 fn a_protocol_mismatch_for_another_request_is_an_invalid_response() {
     let error = fetch_with(|request| {
         let mut response = respond(

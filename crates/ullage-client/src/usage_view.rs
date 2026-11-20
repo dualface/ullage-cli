@@ -83,10 +83,12 @@ pub enum FetchError {
 
 /// Asks the daemon for every account's snapshot once and validates the
 /// reply: request id, no diagnostic, protocol version, a result that answers
-/// `Show`, and no unsafe control characters. Two replies get their own
-/// [`FetchError`] although the rules for `Show` do not accept them: the
-/// protocol mismatch, which comes with the daemon's own protocol version, and
-/// the daemon error.
+/// `Show`, and no unsafe control characters. Two replies are classified on
+/// their own terms. A protocol mismatch is accepted on the envelope version
+/// of a daemon that supports another version, if the envelope names the
+/// version the reply says the daemon supports; the rules for `Show` accept
+/// it on the client's own version only. A daemon error is accepted without
+/// the check of the result type, which rejects every error reply to `Show`.
 pub fn fetch_usage(client: &dyn ControlClient) -> Result<UsageFetch, FetchError> {
     let command = Command::Tui(TuiArgs::default());
     let request_id = next_request_id();
@@ -104,6 +106,11 @@ pub fn fetch_usage(client: &dyn ControlClient) -> Result<UsageFetch, FetchError>
     // answers with its own version, and that reply is the only way to learn
     // which version it supports.
     if let ControlResult::ProtocolMismatch { supported_version } = response.result {
+        // A daemon writes its own version on both, so a reply that names two
+        // versions was not written by a daemon.
+        if response.version != CONTROL_PROTOCOL_VERSION && response.version != supported_version {
+            return Err(FetchError::InvalidResponse);
+        }
         return Err(FetchError::ProtocolMismatch {
             supported_version,
             reply_version: response.version,
