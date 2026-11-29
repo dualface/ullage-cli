@@ -22,6 +22,10 @@ the current task.
 
 - After finishing a change, create a git commit. Do not leave completed work
   sitting uncommitted in the working tree.
+- The repository uses the `main-only` branch mode (Kander
+  `git.branch_mode = main-only`): `main` is the only mainline branch and
+  every change integrates into `main`. Do not create a `develop` branch or
+  target the existing `develop` branch; it is kept untouched for history.
 
 ## macOS application
 
