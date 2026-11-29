@@ -19,7 +19,8 @@ use tokio::net::TcpListener;
 use tokio::sync::Semaphore;
 use ullage_daemon::{AccountId, ControlService, PairDeviceError};
 use ullage_protocol::{
-    ControlCommand, ControlError, ControlRequest, ControlResponse, ControlResult, ProviderError,
+    ControlCommand, ControlError, ControlRequest, ControlResponse, ControlResult,
+    PairServerNetwork, ProviderError,
 };
 
 use crate::bind::INVALID_BIND_MESSAGE;
@@ -52,14 +53,23 @@ pub struct HttpBindConfig {
 
 /// Orders bound addresses for pairing output: a remote client can reach
 /// tailnet and LAN addresses, so they come before loopback.
-fn pairing_order(binds: &[SocketAddr]) -> Vec<SocketAddr> {
-    let rank = |address: &SocketAddr| match classify_bind_address(address.ip()) {
-        Some(BindAddressClass::Tailnet) => 0,
-        Some(BindAddressClass::Lan) => 1,
-        Some(BindAddressClass::Loopback) | None => 2,
-    };
-    let mut ordered = binds.to_vec();
-    ordered.sort_by_key(rank);
+fn pairing_order(binds: &[SocketAddr]) -> Vec<(SocketAddr, PairServerNetwork)> {
+    let mut ordered = binds
+        .iter()
+        .filter_map(|address| {
+            let network = match classify_bind_address(address.ip())? {
+                BindAddressClass::Tailnet => PairServerNetwork::Tailscale,
+                BindAddressClass::Lan => PairServerNetwork::Lan,
+                BindAddressClass::Loopback => PairServerNetwork::Loopback,
+            };
+            Some((*address, network))
+        })
+        .collect::<Vec<_>>();
+    ordered.sort_by_key(|(_, network)| match network {
+        PairServerNetwork::Tailscale => 0,
+        PairServerNetwork::Lan => 1,
+        PairServerNetwork::Loopback | PairServerNetwork::Other => 2,
+    });
     ordered
 }
 
@@ -1167,15 +1177,15 @@ mod tests {
         .collect();
         let ordered = pairing_order(&binds)
             .iter()
-            .map(ToString::to_string)
+            .map(|(address, network)| format!("{address} {network:?}"))
             .collect::<Vec<_>>();
         assert_eq!(
             ordered,
             [
-                "100.64.0.1:7878",
-                "192.168.50.10:7878",
-                "127.0.0.1:7878",
-                "[::1]:7878",
+                "100.64.0.1:7878 Tailscale",
+                "192.168.50.10:7878 Lan",
+                "127.0.0.1:7878 Loopback",
+                "[::1]:7878 Loopback",
             ]
         );
     }

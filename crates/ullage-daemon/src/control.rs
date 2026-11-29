@@ -11,7 +11,7 @@ use ullage_core::{RegisteredProvider, SubscriptionUsage, UsageQuery};
 use ullage_protocol::{
     Account, AccountError, AccountId as ProtocolAccountId, CONTROL_PROTOCOL_VERSION,
     ControlCommand, ControlError, ControlRequest, ControlResponse, ControlResult,
-    CredentialBackendId, ProbePayload,
+    CredentialBackendId, PairServerNetwork, PairServerPayload, ProbePayload,
 };
 
 use crate::model::sanitize_provider_error;
@@ -77,7 +77,7 @@ pub struct ControlService {
     initialized: Arc<AtomicBool>,
     /// HTTP API base URLs reported to pairing clients; empty while the HTTP
     /// API is not listening.
-    http_urls: Arc<RwLock<Vec<String>>>,
+    http_servers: Arc<RwLock<Vec<PairServerPayload>>>,
 }
 
 impl ControlService {
@@ -88,7 +88,7 @@ impl ControlService {
             device_store: Arc::new(RwLock::new(DeviceStore::memory())),
             auth_gates: Arc::default(),
             initialized: Arc::new(AtomicBool::new(true)),
-            http_urls: Arc::default(),
+            http_servers: Arc::default(),
         }
     }
 
@@ -125,22 +125,25 @@ impl ControlService {
 
     /// Records the addresses the HTTP API listens on, in the order pairing
     /// clients should try them.
-    pub fn set_http_addresses(&self, addresses: &[SocketAddr]) {
+    pub fn set_http_addresses(&self, addresses: &[(SocketAddr, PairServerNetwork)]) {
         // `SocketAddr` display already brackets IPv6 hosts.
-        let urls = addresses
+        let servers = addresses
             .iter()
-            .map(|address| format!("http://{address}"))
+            .map(|(address, network)| PairServerPayload {
+                url: format!("http://{address}"),
+                network: *network,
+            })
             .collect();
         *self
-            .http_urls
+            .http_servers
             .write()
-            .unwrap_or_else(std::sync::PoisonError::into_inner) = urls;
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = servers;
     }
 
     pub fn create_pair_code(&self) -> Result<ullage_protocol::PairCodePayload, String> {
         let mut payload = self.device_store().create_pair_code()?;
-        payload.server_urls = self
-            .http_urls
+        payload.servers = self
+            .http_servers
             .read()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .clone();

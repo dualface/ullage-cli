@@ -5,6 +5,7 @@ use std::time::Duration;
 use ullage_core::ProviderRegistry;
 use ullage_daemon::{ControlService, DaemonEngine, MemorySnapshotStore, SystemClock};
 use ullage_http::{HttpBindConfig, HttpServer};
+use ullage_protocol::{PairServerNetwork, PairServerPayload};
 
 mod common;
 use common::*;
@@ -178,8 +179,11 @@ async fn pairs_without_bearer_authenticates_and_honors_revocation() {
 
     let pair_code = harness.service.create_pair_code().unwrap();
     assert_eq!(
-        pair_code.server_urls,
-        vec![format!("http://{}", harness.addr)]
+        pair_code.servers,
+        vec![PairServerPayload {
+            url: format!("http://{}", harness.addr),
+            network: PairServerNetwork::Loopback,
+        }]
     );
     let body = serde_json::json!({
         "pair_code": pair_code.code.to_ascii_lowercase().replace('-', ""),

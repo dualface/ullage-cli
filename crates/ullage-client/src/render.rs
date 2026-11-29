@@ -10,8 +10,8 @@ use ullage_core::summary::{
 };
 use ullage_protocol::{
     Account, AuthMethod, AuthState, Capability, ControlResult, DaemonStatusPayload, DevicePayload,
-    MeasurementUnit, PairCodePayload, ProbePayload, QueryOutcome, SnapshotPayload,
-    SubscriptionUsage, UsageWindowKind,
+    MeasurementUnit, PairCodePayload, PairServerNetwork, ProbePayload, QueryOutcome,
+    SnapshotPayload, SubscriptionUsage, UsageWindowKind,
 };
 
 use crate::cli::{ColorMode, OutputFormat};
@@ -173,18 +173,21 @@ fn render_pair_code(pair_code: &PairCodePayload, palette: &Palette) -> String {
         ("CODE", Cell::new(&pair_code.code)),
         ("EXPIRES_AT", Cell::new(pair_code.expires_at.to_rfc3339())),
     ];
-    if pair_code.server_urls.is_empty() {
+    if pair_code.servers.is_empty() {
         pairs.push((
             "SERVER",
             Cell::new("unknown: the daemon reports no listening HTTP API (check http.enabled and http.bind)"),
         ));
     } else {
-        pairs.extend(
-            pair_code
-                .server_urls
-                .iter()
-                .map(|url| ("SERVER", Cell::new(url))),
-        );
+        pairs.extend(pair_code.servers.iter().map(|server| {
+            let network = match server.network {
+                PairServerNetwork::Tailscale => "tailscale",
+                PairServerNetwork::Lan => "LAN",
+                PairServerNetwork::Loopback => "loopback, this host only",
+                PairServerNetwork::Other => "other",
+            };
+            ("SERVER", Cell::new(format!("{} ({network})", server.url)))
+        }));
     }
     pairs.push((
         "NEXT",

@@ -258,11 +258,34 @@ pub struct ProbePayload {
 pub struct PairCodePayload {
     pub code: String,
     pub expires_at: DateTime<Utc>,
-    /// Base URLs of the HTTP API the daemon is listening on, remote-reachable
-    /// addresses first. Empty when the HTTP API is not listening, or when the
+    /// HTTP API endpoints the daemon is listening on, remote-reachable
+    /// networks first. Empty when the HTTP API is not listening, or when the
     /// daemon predates this field.
     #[serde(default)]
-    pub server_urls: Vec<String>,
+    pub servers: Vec<PairServerPayload>,
+}
+
+/// One HTTP API endpoint a client can enter when pairing.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PairServerPayload {
+    /// Base URL such as `http://100.64.0.7:7878`.
+    pub url: String,
+    pub network: PairServerNetwork,
+}
+
+/// The kind of network an HTTP API endpoint is reachable on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PairServerNetwork {
+    /// Tailscale address (100.64.0.0/10 or fd7a:115c:a1e0::/48).
+    Tailscale,
+    /// Private LAN address (RFC 1918 or IPv6 unique local).
+    Lan,
+    /// Loopback; reachable only from the daemon host.
+    Loopback,
+    /// A network kind added by a newer daemon.
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

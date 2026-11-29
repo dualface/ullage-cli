@@ -764,7 +764,7 @@ Same tagged shape. Device list payloads contain no token or token-hash field.
 
 | Command | Result |
 | ------- | ------ |
-| `device pair` | `{"result":"pair_code","payload":{"code":"ABC-DEF","expires_at":"...","server_urls":["http://100.64.0.7:7878"]}}` |
+| `device pair` | `{"result":"pair_code","payload":{"code":"ABC-DEF","expires_at":"...","servers":[{"url":"http://100.64.0.7:7878","network":"tailscale"}]}}` |
 | `device list` | `{"result":"devices","payload":[{"id":"...","name":"...","created_at":"...","last_seen_at":"..."}]}` |
 | `device revoke` (success) | `{"result":"ack"}` |
 

@@ -8,9 +8,9 @@ use ullage_protocol::{
     Account, AccountError, AccountId, AccountStatusPayload, AuthChallenge, AuthMethod,
     CONTROL_PROTOCOL_VERSION, ControlCommand, ControlError, ControlRequest, ControlResponse,
     ControlResult, CredentialBackendId, DaemonStatusPayload, DevicePayload, MeasurementUnit,
-    PairCodePayload, PartialFailure, ProbePayload, ProviderDescriptor, ProviderError, ProviderId,
-    QueryOutcome, SanitizedErrorPayload, SnapshotPayload, UsageMeasurement, UsageWindow,
-    UsageWindowKind,
+    PairCodePayload, PairServerNetwork, PairServerPayload, PartialFailure, ProbePayload,
+    ProviderDescriptor, ProviderError, ProviderId, QueryOutcome, SanitizedErrorPayload,
+    SnapshotPayload, UsageMeasurement, UsageWindow, UsageWindowKind,
 };
 
 mod common;
@@ -122,7 +122,7 @@ fn maps_the_complete_command_surface_to_control_requests() {
             ControlCommand::CreatePairCode => ControlResult::PairCode(PairCodePayload {
                 code: "ABC-DEF".into(),
                 expires_at: Utc.with_ymd_and_hms(2026, 9, 1, 12, 5, 0).unwrap(),
-                server_urls: Vec::new(),
+                servers: Vec::new(),
             }),
             ControlCommand::ListDevices => ControlResult::Devices(Vec::new()),
             ControlCommand::RevokeDevice { .. } => ControlResult::Ack,
@@ -1639,9 +1639,19 @@ fn device_pair_supports_every_output_format() {
             ControlResult::PairCode(PairCodePayload {
                 code: "ABC-DEF".into(),
                 expires_at: Utc.with_ymd_and_hms(2026, 9, 1, 12, 5, 0).unwrap(),
-                server_urls: vec![
-                    "http://100.64.0.7:7878".into(),
-                    "http://[fd7a:115c:a1e0::7]:7878".into(),
+                servers: vec![
+                    PairServerPayload {
+                        url: "http://100.64.0.7:7878".into(),
+                        network: PairServerNetwork::Tailscale,
+                    },
+                    PairServerPayload {
+                        url: "http://192.168.50.10:7878".into(),
+                        network: PairServerNetwork::Lan,
+                    },
+                    PairServerPayload {
+                        url: "http://[::1]:7878".into(),
+                        network: PairServerNetwork::Loopback,
+                    },
                 ],
             }),
         ))
@@ -1659,12 +1669,17 @@ fn device_pair_supports_every_output_format() {
     assert!(
         table
             .stdout
-            .contains("SERVER      http://100.64.0.7:7878\n")
+            .contains("SERVER      http://100.64.0.7:7878 (tailscale)\n")
     );
     assert!(
         table
             .stdout
-            .contains("SERVER      http://[fd7a:115c:a1e0::7]:7878\n")
+            .contains("SERVER      http://192.168.50.10:7878 (LAN)\n")
+    );
+    assert!(
+        table
+            .stdout
+            .contains("SERVER      http://[::1]:7878 (loopback, this host only)\n")
     );
     assert!(table.stdout.contains("SERVER address"));
     assert!(table.stdout.contains("one-time"));
@@ -1679,8 +1694,12 @@ fn device_pair_supports_every_output_format() {
         assert_eq!(value["payload"]["code"], "ABC-DEF");
         assert_eq!(value["payload"]["expires_at"], "2026-09-01T12:05:00Z");
         assert_eq!(
-            value["payload"]["server_urls"],
-            serde_json::json!(["http://100.64.0.7:7878", "http://[fd7a:115c:a1e0::7]:7878"])
+            value["payload"]["servers"],
+            serde_json::json!([
+                {"url": "http://100.64.0.7:7878", "network": "tailscale"},
+                {"url": "http://192.168.50.10:7878", "network": "lan"},
+                {"url": "http://[::1]:7878", "network": "loopback"},
+            ])
         );
     }
 }
@@ -1693,7 +1712,7 @@ fn device_pair_reports_when_no_http_api_is_listening() {
             ControlResult::PairCode(PairCodePayload {
                 code: "ABC-DEF".into(),
                 expires_at: Utc.with_ymd_and_hms(2026, 9, 1, 12, 5, 0).unwrap(),
-                server_urls: Vec::new(),
+                servers: Vec::new(),
             }),
         ))
     }

@@ -458,7 +458,10 @@ fn control_wire_types_round_trip_every_variant() {
         ControlResult::PairCode(PairCodePayload {
             code: "ABC123".into(),
             expires_at: observed_at,
-            server_urls: vec!["http://100.64.0.7:7878".into()],
+            servers: vec![PairServerPayload {
+                url: "http://100.64.0.7:7878".into(),
+                network: PairServerNetwork::Tailscale,
+            }],
         }),
         ControlResult::Devices(vec![DevicePayload {
             id: "device-1".into(),
@@ -670,4 +673,15 @@ fn registry_not_found_is_a_control_error() {
     let json = serde_json::to_string(&error).unwrap();
 
     assert_eq!(serde_json::from_str::<ControlError>(&json).unwrap(), error);
+}
+
+#[test]
+fn pair_code_tolerates_missing_servers_and_unknown_networks() {
+    let legacy: PairCodePayload =
+        serde_json::from_str(r#"{"code":"ABC-DEF","expires_at":"2026-09-01T12:05:00Z"}"#).unwrap();
+    assert!(legacy.servers.is_empty());
+
+    let newer: PairServerPayload =
+        serde_json::from_str(r#"{"url":"http://203.0.113.7:7878","network":"wan"}"#).unwrap();
+    assert_eq!(newer.network, PairServerNetwork::Other);
 }

@@ -195,7 +195,7 @@ impl DeviceStore {
         Ok(PairCodePayload {
             code: format!("{}-{}", &normalized[..3], &normalized[3..]),
             expires_at,
-            server_urls: Vec::new(),
+            servers: Vec::new(),
         })
     }
 
