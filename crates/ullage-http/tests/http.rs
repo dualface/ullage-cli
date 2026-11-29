@@ -787,6 +787,11 @@ async fn unavailable_non_loopback_bind_is_skipped() {
     // A private-range address no local interface holds: the bind fails and the
     // server must keep only the working listener instead of dying.
     let missing = SocketAddr::from(([10, 255, 255, 1], port));
+    // Hosts with `net.ipv4.ip_nonlocal_bind = 1` accept a bind to any address,
+    // so the address above is not unavailable there. Occupying it with a
+    // listening socket makes the server's bind fail with AddrInUse instead,
+    // which exercises the same skip path.
+    let _occupant = std::net::TcpListener::bind(missing).ok();
     let service = ControlService::new(engine.clone());
     let server = HttpServer::bind(
         HttpBindConfig {
