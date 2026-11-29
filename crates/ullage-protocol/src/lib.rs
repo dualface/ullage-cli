@@ -258,6 +258,11 @@ pub struct ProbePayload {
 pub struct PairCodePayload {
     pub code: String,
     pub expires_at: DateTime<Utc>,
+    /// Base URLs of the HTTP API the daemon is listening on, remote-reachable
+    /// addresses first. Empty when the HTTP API is not listening, or when the
+    /// daemon predates this field.
+    #[serde(default)]
+    pub server_urls: Vec<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]

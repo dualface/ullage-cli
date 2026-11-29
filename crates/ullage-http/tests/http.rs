@@ -177,6 +177,10 @@ async fn pairs_without_bearer_authenticates_and_honors_revocation() {
     );
 
     let pair_code = harness.service.create_pair_code().unwrap();
+    assert_eq!(
+        pair_code.server_urls,
+        vec![format!("http://{}", harness.addr)]
+    );
     let body = serde_json::json!({
         "pair_code": pair_code.code.to_ascii_lowercase().replace('-', ""),
         "device_name": "pro\u{0}2026",

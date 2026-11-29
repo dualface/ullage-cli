@@ -169,23 +169,34 @@ pub(crate) fn human_result(
 }
 
 fn render_pair_code(pair_code: &PairCodePayload, palette: &Palette) -> String {
-    render_pairs(
-        &[
-            ("CODE", Cell::new(&pair_code.code)),
-            ("EXPIRES_AT", Cell::new(pair_code.expires_at.to_rfc3339())),
-            (
-                "NEXT",
-                Cell::new("Enter the HTTP API address and this code in the client."),
-            ),
-            (
-                "NOTE",
-                Cell::new(
-                    "This code is one-time, expires after 300 seconds, and a new code invalidates it.",
-                ),
-            ),
-        ],
-        palette,
-    )
+    let mut pairs = vec![
+        ("CODE", Cell::new(&pair_code.code)),
+        ("EXPIRES_AT", Cell::new(pair_code.expires_at.to_rfc3339())),
+    ];
+    if pair_code.server_urls.is_empty() {
+        pairs.push((
+            "SERVER",
+            Cell::new("unknown: the daemon reports no listening HTTP API (check http.enabled and http.bind)"),
+        ));
+    } else {
+        pairs.extend(
+            pair_code
+                .server_urls
+                .iter()
+                .map(|url| ("SERVER", Cell::new(url))),
+        );
+    }
+    pairs.push((
+        "NEXT",
+        Cell::new("Enter a SERVER address the client can reach and this code in the client."),
+    ));
+    pairs.push((
+        "NOTE",
+        Cell::new(
+            "This code is one-time, expires after 300 seconds, and a new code invalidates it.",
+        ),
+    ));
+    render_pairs(&pairs, palette)
 }
 
 fn render_devices(devices: &[DevicePayload], palette: &Palette) -> String {

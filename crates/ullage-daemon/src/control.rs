@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
@@ -74,6 +75,9 @@ pub struct ControlService {
     /// Until then `daemon_status` reports not-ready so a launcher cannot
     /// declare success early.
     initialized: Arc<AtomicBool>,
+    /// HTTP API base URLs reported to pairing clients; empty while the HTTP
+    /// API is not listening.
+    http_urls: Arc<RwLock<Vec<String>>>,
 }
 
 impl ControlService {
@@ -84,6 +88,7 @@ impl ControlService {
             device_store: Arc::new(RwLock::new(DeviceStore::memory())),
             auth_gates: Arc::default(),
             initialized: Arc::new(AtomicBool::new(true)),
+            http_urls: Arc::default(),
         }
     }
 
@@ -118,8 +123,28 @@ impl ControlService {
         Ok(())
     }
 
+    /// Records the addresses the HTTP API listens on, in the order pairing
+    /// clients should try them.
+    pub fn set_http_addresses(&self, addresses: &[SocketAddr]) {
+        // `SocketAddr` display already brackets IPv6 hosts.
+        let urls = addresses
+            .iter()
+            .map(|address| format!("http://{address}"))
+            .collect();
+        *self
+            .http_urls
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) = urls;
+    }
+
     pub fn create_pair_code(&self) -> Result<ullage_protocol::PairCodePayload, String> {
-        self.device_store().create_pair_code()
+        let mut payload = self.device_store().create_pair_code()?;
+        payload.server_urls = self
+            .http_urls
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone();
+        Ok(payload)
     }
 
     pub fn list_devices(&self) -> Vec<ullage_protocol::DevicePayload> {

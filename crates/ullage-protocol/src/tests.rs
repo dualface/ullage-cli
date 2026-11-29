@@ -458,6 +458,7 @@ fn control_wire_types_round_trip_every_variant() {
         ControlResult::PairCode(PairCodePayload {
             code: "ABC123".into(),
             expires_at: observed_at,
+            server_urls: vec!["http://100.64.0.7:7878".into()],
         }),
         ControlResult::Devices(vec![DevicePayload {
             id: "device-1".into(),

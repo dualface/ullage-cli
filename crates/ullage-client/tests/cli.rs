@@ -122,6 +122,7 @@ fn maps_the_complete_command_surface_to_control_requests() {
             ControlCommand::CreatePairCode => ControlResult::PairCode(PairCodePayload {
                 code: "ABC-DEF".into(),
                 expires_at: Utc.with_ymd_and_hms(2026, 9, 1, 12, 5, 0).unwrap(),
+                server_urls: Vec::new(),
             }),
             ControlCommand::ListDevices => ControlResult::Devices(Vec::new()),
             ControlCommand::RevokeDevice { .. } => ControlResult::Ack,
@@ -1638,6 +1639,10 @@ fn device_pair_supports_every_output_format() {
             ControlResult::PairCode(PairCodePayload {
                 code: "ABC-DEF".into(),
                 expires_at: Utc.with_ymd_and_hms(2026, 9, 1, 12, 5, 0).unwrap(),
+                server_urls: vec![
+                    "http://100.64.0.7:7878".into(),
+                    "http://[fd7a:115c:a1e0::7]:7878".into(),
+                ],
             }),
         ))
     }
@@ -1651,7 +1656,17 @@ fn device_pair_supports_every_output_format() {
             .stdout
             .contains("EXPIRES_AT  2026-09-01T12:05:00+00:00\n")
     );
-    assert!(table.stdout.contains("HTTP API address"));
+    assert!(
+        table
+            .stdout
+            .contains("SERVER      http://100.64.0.7:7878\n")
+    );
+    assert!(
+        table
+            .stdout
+            .contains("SERVER      http://[fd7a:115c:a1e0::7]:7878\n")
+    );
+    assert!(table.stdout.contains("SERVER address"));
     assert!(table.stdout.contains("one-time"));
     assert!(table.stdout.contains("300 seconds"));
     assert!(table.stdout.contains("new code invalidates it"));
@@ -1663,7 +1678,31 @@ fn device_pair_supports_every_output_format() {
         assert_eq!(value["result"], "pair_code");
         assert_eq!(value["payload"]["code"], "ABC-DEF");
         assert_eq!(value["payload"]["expires_at"], "2026-09-01T12:05:00Z");
+        assert_eq!(
+            value["payload"]["server_urls"],
+            serde_json::json!(["http://100.64.0.7:7878", "http://[fd7a:115c:a1e0::7]:7878"])
+        );
     }
+}
+
+#[test]
+fn device_pair_reports_when_no_http_api_is_listening() {
+    fn responder(request: &ControlRequest) -> Result<ControlResponse, ClientError> {
+        Ok(response(
+            request,
+            ControlResult::PairCode(PairCodePayload {
+                code: "ABC-DEF".into(),
+                expires_at: Utc.with_ymd_and_hms(2026, 9, 1, 12, 5, 0).unwrap(),
+                server_urls: Vec::new(),
+            }),
+        ))
+    }
+
+    let client = MockClient::new(responder);
+    let table = run_from(["ullage", "--color", "never", "device", "pair"], &client);
+    assert_eq!(table.code, ExitCode::Success);
+    assert!(table.stdout.contains("SERVER      unknown: "));
+    assert!(table.stdout.contains("http.enabled"));
 }
 
 #[test]

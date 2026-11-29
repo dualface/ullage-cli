@@ -50,6 +50,19 @@ pub struct HttpBindConfig {
     pub device_store_path: PathBuf,
 }
 
+/// Orders bound addresses for pairing output: a remote client can reach
+/// tailnet and LAN addresses, so they come before loopback.
+fn pairing_order(binds: &[SocketAddr]) -> Vec<SocketAddr> {
+    let rank = |address: &SocketAddr| match classify_bind_address(address.ip()) {
+        Some(BindAddressClass::Tailnet) => 0,
+        Some(BindAddressClass::Lan) => 1,
+        Some(BindAddressClass::Loopback) | None => 2,
+    };
+    let mut ordered = binds.to_vec();
+    ordered.sort_by_key(rank);
+    ordered
+}
+
 pub struct HttpServer {
     listeners: Vec<TcpListener>,
     state: Arc<HttpState>,
@@ -198,6 +211,7 @@ impl HttpServer {
             });
         }
         let allowed_hosts = allowed_hosts(&binds);
+        service.set_http_addresses(&pairing_order(&binds));
         Ok(Self {
             listeners,
             state: Arc::new(HttpState {
@@ -1139,6 +1153,32 @@ fn next_request_id() -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pairing_order_lists_remote_addresses_before_loopback() {
+        let binds: Vec<SocketAddr> = [
+            "127.0.0.1:7878",
+            "192.168.50.10:7878",
+            "[::1]:7878",
+            "100.64.0.1:7878",
+        ]
+        .iter()
+        .map(|address| address.parse().unwrap())
+        .collect();
+        let ordered = pairing_order(&binds)
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>();
+        assert_eq!(
+            ordered,
+            [
+                "100.64.0.1:7878",
+                "192.168.50.10:7878",
+                "127.0.0.1:7878",
+                "[::1]:7878",
+            ]
+        );
+    }
 
     #[test]
     fn host_whitelist_accepts_loopback_spellings() {

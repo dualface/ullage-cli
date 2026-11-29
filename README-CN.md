@@ -391,7 +391,7 @@ ullage device list
 ullage device revoke <device-id>
 ```
 
-`device pair` 打印一次性配对码及其过期时间，然后提示你在客户端输入 HTTP API 地址和该码。配对码 300 秒后过期；再生成一个会立即作废上一个。`device list` 只显示设备 ID、名称、创建时间和最后见到时间。从不打印设备令牌或令牌哈希。`device revoke` 立即生效，且不询问确认。
+`device pair` 打印一次性配对码、过期时间，以及守护进程正在监听的每个 HTTP API 地址（每个一行 `SERVER`，Tailnet 与局域网地址在前），然后提示你在客户端输入一个可达的地址和该码。HTTP API 未监听时，`SERVER` 行会说明这一点。配对码 300 秒后过期；再生成一个会立即作废上一个。`device list` 只显示设备 ID、名称、创建时间和最后见到时间。从不打印设备令牌或令牌哈希。`device revoke` 立即生效，且不询问确认。
 
 ## 账户
 
@@ -507,7 +507,7 @@ JSON 和 pretty-json 始终携带这份原始 `ControlResult`。`--raw` 不改�
 
 | 命令                    | 结果                                                                     |
 | ----------------------- | ------------------------------------------------------------------------ |
-| `device pair`           | `{"result":"pair_code","payload":{"code":"ABC-DEF","expires_at":"..."}}` |
+| `device pair`           | `{"result":"pair_code","payload":{"code":"ABC-DEF","expires_at":"...","server_urls":["http://100.64.0.7:7878"]}}` |
 | `device list`           | `{"result":"devices","payload":[{"id":"...","name":"...","created_at":"...","last_seen_at":"..."}]}` |
 | `device revoke`（成功） | `{"result":"ack"}`                                                       |
 

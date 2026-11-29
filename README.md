@@ -496,8 +496,10 @@ ullage device list
 ullage device revoke <device-id>
 ```
 
-`device pair` prints a one-use code and its expiry, then tells you to enter the
-HTTP API address and code in the client. The code expires after 300 seconds;
+`device pair` prints a one-use code, its expiry, and one `SERVER` line for each
+HTTP API address the daemon listens on (tailnet and LAN addresses first), then
+tells you to enter a reachable address and the code in the client. When the
+HTTP API is not listening, `SERVER` says so instead. The code expires after 300 seconds;
 creating another code immediately invalidates the previous one. `device list`
 shows only the device ID, name, creation time, and last-seen time. It never
 prints device tokens or token hashes. `device revoke` takes effect immediately
@@ -762,7 +764,7 @@ Same tagged shape. Device list payloads contain no token or token-hash field.
 
 | Command | Result |
 | ------- | ------ |
-| `device pair` | `{"result":"pair_code","payload":{"code":"ABC-DEF","expires_at":"..."}}` |
+| `device pair` | `{"result":"pair_code","payload":{"code":"ABC-DEF","expires_at":"...","server_urls":["http://100.64.0.7:7878"]}}` |
 | `device list` | `{"result":"devices","payload":[{"id":"...","name":"...","created_at":"...","last_seen_at":"..."}]}` |
 | `device revoke` (success) | `{"result":"ack"}` |
 
