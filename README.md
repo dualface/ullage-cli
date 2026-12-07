@@ -2,7 +2,7 @@
 
 Languages: [English](README.md) · [简体中文](README-CN.md)
 
-A local daemon and CLI. It periodically checks subscription usage for Claude, ChatGPT, Grok, Cursor, OpenCode Go, Devin, codex2api, and sub2api, and gathers the remaining quota and reset time of every window into one terminal view.
+A local daemon and CLI. It periodically checks subscription usage for Claude, ChatGPT, Grok, Cursor, OpenCode Go, Devin, codex2api, sub2api, and Antigravity (agy), and gathers the remaining quota and reset time of every window into one terminal view.
 
 When you subscribe to several AI coding tools, each one shows usage in its own web dashboard, with different windows (5 hours, weekly, monthly) and units (percent, tokens, dollars). With Ullage, one command tells you **how much is left, when it comes back, and which account is about to run out**.
 
@@ -26,7 +26,7 @@ One box per subscription. Each row is one window: the remaining share, the time 
 
 ## Key Features
 
-- **Eight providers, multiple accounts**: add several accounts for the same provider; credentials and snapshots are isolated per account.
+- **Nine providers, multiple accounts**: add several accounts for the same provider; credentials and snapshots are isolated per account.
 - **Background probing**: the daemon queries each account on a schedule (every 300 seconds by default). `show` and `tui` read saved snapshots and never call the provider.
 - **Terminal board**: `ullage tui` shows bars and reset countdowns. As the terminal narrows, fields drop in order, so a phone-sized terminal still shows when quota comes back.
 - **Credential safety**: credentials live in macOS Keychain, Windows Credential Manager, or Linux Secret Service. Account labels, authorization URLs, and similar personal values are redacted by default.
@@ -143,6 +143,10 @@ You do not need the internal account ID. Each provider says what to paste:
 - sub2api: `base_url admin_key upstream_ref` — the gateway base URL (HTTPS or
   loopback HTTP), the admin API key from the gateway settings, and the
   upstream account id or name — typed without echo as one line
+- agy (Antigravity): nothing to paste. Ullage runs `agy usage --json` and
+  reports whatever account the local `agy` CLI is signed in to, so only one
+  agy account is supported. Set `ULLAGE_AGY_BIN` if the daemon cannot find
+  `agy` on its PATH or in `~/.local/bin`
 
 After login, `ullage show --all` looks like this:
 
@@ -225,7 +229,7 @@ Rejected on load:
 ```
 
 `provider` must be one of `claude`, `chatgpt`, `grok`, `cursor`, `opencode`,
-`devin`, `codex2api`, or `sub2api`. Provider OAuth and billing endpoints are
+`devin`, `codex2api`, `sub2api`, or `agy`. Provider OAuth and billing endpoints are
 compiled in and cannot be redirected here; the codex2api and sub2api gateways
 are the exception — their base URL arrives with the credential pasted at
 login.

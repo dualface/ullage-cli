@@ -2,7 +2,7 @@
 
 语言: [English](README.md) · [简体中文](README-CN.md)
 
-一个本地守护进程与 CLI。它定时查询 Claude、ChatGPT、Grok、Cursor、OpenCode Go、Devin、codex2api 和 sub2api 的订阅用量，把每个窗口的剩余额度和重置时间汇总到同一个终端视图里。
+一个本地守护进程与 CLI。它定时查询 Claude、ChatGPT、Grok、Cursor、OpenCode Go、Devin、codex2api、sub2api 和 Antigravity (agy) 的订阅用量，把每个窗口的剩余额度和重置时间汇总到同一个终端视图里。
 
 同时订阅多家 AI 编码工具时，每家的用量都在各自的网页后台，窗口（5 小时、每周、每月）和单位（百分比、token、美元）各不相同。开启 Ullage 后，一条命令就能看清：**还剩多少、什么时候恢复、哪个账户快用完了**。
 
@@ -36,7 +36,7 @@ $ ullage tui
 
 ## 核心特性
 
-- **八家提供方，多账户**：同一提供方可以添加多个账户，凭据和快照按账户隔离。
+- **九家提供方，多账户**：同一提供方可以添加多个账户，凭据和快照按账户隔离。
 - **后台定时探测**：守护进程按账户定时查询提供方（默认每 300 秒一次）。`show` 和 `tui` 只读已保存的快照，不打扰提供方。
 - **终端看板**：`ullage tui` 显示进度条和重置倒计时。终端变窄时逐级省略字段，手机大小的终端仍能看到额度什么时候恢复。
 - **凭据安全**：凭据存放在 macOS Keychain、Windows Credential Manager 或 Linux Secret Service。账户标签、授权 URL 等个人信息默认脱敏输出。
@@ -140,6 +140,9 @@ ullage auth login
 - sub2api：一行 `base_url admin_key upstream_ref`——网关 base URL（HTTPS
   或环回 HTTP）、网关设置里生成的 admin API key、上游账号 id 或 name——
   无回显地输入
+- agy（Antigravity）：无需粘贴。Ullage 运行 `agy usage --json`，显示本机
+  `agy` CLI 当前登录的账号，因此只支持一个 agy 账号。守护进程在 PATH 和
+  `~/.local/bin` 里都找不到 `agy` 时，可设置 `ULLAGE_AGY_BIN`
 
 登录之后，`ullage show --all` 看起来像这样：
 
@@ -215,7 +218,7 @@ weekly         used up          ----***  [----------]
 ```
 
 `provider` 必须是 `claude`、`chatgpt`、`grok`、`cursor`、`opencode`、
-`devin`、`codex2api` 或 `sub2api` 之一。提供方的 OAuth 和计费端点编译
+`devin`、`codex2api`、`sub2api` 或 `agy` 之一。提供方的 OAuth 和计费端点编译
 进二进制，不能在这里改写；codex2api 与 sub2api 网关例外——其 base URL
 来自登录时粘贴的凭据。
 

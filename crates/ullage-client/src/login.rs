@@ -616,6 +616,11 @@ fn authenticate_once(
         // browser line there would mislead the user right before the secret
         // prompt. Challenges that still need a browser carry a URI, so the
         // generic line stays only for URI-less flows with nothing to paste.
+        // A session import reads a sign-in another local tool already holds,
+        // so there is nothing for the user to approve.
+        None if challenge.input.is_none() && challenge.method == AuthMethod::SessionImport => {
+            prompt.tell("Reading the existing local sign-in.");
+        }
         None if challenge.input.is_none() => prompt.tell("Approve the request in your browser."),
         None => {}
     }
@@ -707,6 +712,7 @@ fn authenticate_once(
                 }
             }
         }
+        None if challenge.method == AuthMethod::SessionImport => PendingCompletion::Poll,
         None => {
             prompt.tell("Nothing to paste back. Approve the request, then continue.");
             prompt

@@ -33,10 +33,11 @@ const PROVIDER_OPENCODE: &str = "opencode";
 const PROVIDER_DEVIN: &str = "devin";
 const PROVIDER_CODEX2API: &str = "codex2api";
 const PROVIDER_SUB2API: &str = "sub2api";
+const PROVIDER_AGY: &str = ullage_provider_agy::PROVIDER_ID;
 
 /// The compiled-in provider ids, shared by the registry construction and
 /// `config` validation so a new provider cannot silently skip either.
-pub(crate) const PROVIDER_IDS: [&str; 8] = [
+pub(crate) const PROVIDER_IDS: [&str; 9] = [
     PROVIDER_CLAUDE,
     PROVIDER_CHATGPT,
     PROVIDER_GROK,
@@ -45,6 +46,7 @@ pub(crate) const PROVIDER_IDS: [&str; 8] = [
     PROVIDER_DEVIN,
     PROVIDER_CODEX2API,
     PROVIDER_SUB2API,
+    PROVIDER_AGY,
 ];
 
 pub fn production_registry(config: &AppConfig) -> Result<ProviderRegistry, String> {
@@ -242,6 +244,12 @@ pub fn registry_with_credentials(
             },
         )
         .map_err(|_| "sub2api provider registration failed")?;
+
+    // agy keeps its own sign-in and only reports it through its CLI, so
+    // every account id shares one instance that reads that sign-in.
+    registry
+        .register(ullage_provider_agy::AgyProvider::new())
+        .map_err(|_| "agy provider registration failed")?;
     Ok(registry)
 }
 

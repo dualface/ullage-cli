@@ -382,6 +382,7 @@ fn production_composition_registers_all_providers() {
     assert_eq!(
         ids,
         [
+            "agy",
             "chatgpt",
             "claude",
             "codex2api",

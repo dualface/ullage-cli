@@ -2523,6 +2523,7 @@ dependencies = [
  "ullage-daemon",
  "ullage-http",
  "ullage-protocol",
+ "ullage-provider-agy",
  "ullage-provider-chatgpt",
  "ullage-provider-claude",
  "ullage-provider-codex2api",
@@ -2614,6 +2615,19 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "ullage-auth",
+ "ullage-core",
+]
+
+[[package]]
+name = "ullage-provider-agy"
+version = "0.3.6"
+dependencies = [
+ "async-trait",
+ "chrono",
+ "serde",
+ "serde_json",
+ "tokio",
  "ullage-auth",
  "ullage-core",
 ]

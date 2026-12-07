@@ -14,7 +14,7 @@ ullage-cli -----+--> ullage-protocol --> ullage-core --> ullage-auth
 ullage-daemon --------------+                |
 ullage-http -----> ullage-daemon             |
 ullage-cli ----------------------------> provider-claude/chatgpt/grok/cursor
-          +----------------------------> provider-opencode/devin/codex2api/sub2api
+          +----------------------------> provider-opencode/devin/codex2api/sub2api/agy
 ```
 
 An arrow points from a consumer to one of its dependencies. The compact diagram shows ownership
