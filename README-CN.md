@@ -1,6 +1,16 @@
-# Ullage：一屏看清所有 AI 订阅的剩余额度
+<div align="center">
 
-语言: [English](README.md) · [简体中文](README-CN.md)
+<img src="docs/images/ullage-icon.svg" alt="Ullage logo" width="128">
+
+# Ullage
+
+一屏看清所有 AI 订阅的剩余额度与重置倒计时。
+
+[English](README.md) | **简体中文**
+
+</div>
+
+[![Ullage - 一屏看清所有 AI 订阅的剩余额度](docs/star-please.png)](https://github.com/dualface/ullage-cli)
 
 一个本地守护进程与 CLI。它定时查询 Claude、ChatGPT、Grok、Cursor、OpenCode Go、Devin、codex2api、sub2api 和 Antigravity (agy) 的订阅用量，把每个窗口的剩余额度和重置时间汇总到同一个终端视图里。
 
@@ -576,11 +586,14 @@ MIT。见 [`LICENSE`](LICENSE)。
 
 ---
 
-## 作者的其他项目
+## 关于作者与更多项目
 
-欢迎体验作者 [dualface](https://dualface.dev/) 的其他项目：
+作者：**dualface** — [个人主页](https://dualface.dev/) | [X (@dualface)](https://x.com/dualface) | [电子邮件](mailto:dualface@gmail.com)
 
-- [Kander](https://github.com/dualface/kander)：规则驱动的多 Agent 看板调度，内置独立审核与交付门禁。
-- [ste-zh](https://github.com/dualface/ste-zh)：让 Agent 按 ASD-STE100 原则用中文汇报结果，结论先行、状态词固定、写明是否验证。
-- [ask-user-question](https://github.com/dualface/ask-user-question)：让 Agent 请用户决定时调用结构化提问工具，工具不可用时按固定编号格式列选项。
 - [QuickTUI](https://quicktui.ai/)：手机上的完整终端，适用于任何编码 Agent。自托管直连，单台主机免费。
+- [Kander](https://github.com/dualface/kander)：强规则驱动的多 Agent 看板调度，内置独立审核与交付门禁。
+- [ullage-win](https://github.com/dualface/ullage-win)：Windows 桌面悬浮小窗，实时显示 Ullage 守护进程的各订阅剩余额度。
+- [craft-skills](https://github.com/dualface/craft-skills)：面向 AI 编码 Agent 的纯文本工程与产品打磨 Skills（代码正确性、界面文案、UI 交互精修）。
+- [ste-zh](https://github.com/dualface/ste-zh)：让 Agent 按 ASD-STE100 原则用简体中文汇报结果，结论先行、状态词固定、写明是否验证。
+- [ste-zht](https://github.com/dualface/ste-zht)：ASD-STE100 简化技术中文规范的繁体中文（台灣用語）版本。
+- [ask-user-question](https://github.com/dualface/ask-user-question)：让 Agent 请用户决定时调用结构化提问工具，工具不可用时按固定编号格式列选项。
