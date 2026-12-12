@@ -153,13 +153,16 @@ You do not need the internal account ID. Each provider says what to paste:
 - sub2api: `base_url admin_key upstream_ref` — the gateway base URL (HTTPS or
   loopback HTTP), the admin API key from the gateway settings, and the
   upstream account id or name — typed without echo as one line
-- agy (Antigravity): the name of the `agy` executable, for example `agy` or
-  `agy-2`. Ullage runs `<name> usage --json` and reports whatever account that
-  launcher is signed in to, so a setup with several launchers (such as
-  `agy-1`..`agy-3` symlinks in `~/.local/bin`) gets one Ullage account per
-  launcher. The name must be a bare file name found on the daemon's PATH or in
-  `~/.local/bin`. An account that never stored a name runs plain `agy`; set
-  `ULLAGE_AGY_BIN` if the daemon cannot find it
+- agy (Antigravity): enter one executable name per account, such as `agy` or
+  `agy-2`. The daemon looks on PATH and in `~/.local/bin`. It runs
+  `<name> usage --json` for ordinary launchers. Accounts without a saved name
+  use `agy` by default. Set `ULLAGE_AGY_BIN` to override that default.
+
+  For `agy-N` symlinks to `agy-accounts`, Ullage reads account N from
+  `agy-accounts usage --json` without mounting the account. Run
+  `agy-accounts usage` in a terminal to start its poller if needed. Ullage
+  preserves the original observation time and marks existing data stale if
+  the poller stops, the latest poll fails, or the result is over 20 minutes old.
 
 After login, `ullage show --all` looks like this:
 

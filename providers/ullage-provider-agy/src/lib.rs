@@ -1,16 +1,16 @@
 //! Antigravity CLI (`agy`) quota polling.
 //!
 //! `agy` exposes no API that ullage could call with a credential of its own:
-//! the only usage source is `agy usage --json`, which reads the sign-in the
-//! local `agy` installation already holds. The provider therefore keeps no
-//! credential, signs in by checking that the command works, and reports
-//! whichever account `agy` itself is signed in to.
+//! quota comes from `agy usage --json`, either directly or through the
+//! `agy-accounts` poller. The provider never handles the sign-in token.
 //!
 //! One ullage account maps to one executable name. A multi-account setup that
 //! keeps each sign-in behind its own launcher (for example `agy-1` and `agy-2`
 //! symlinks in `~/.local/bin`) registers one ullage account per launcher; the
 //! name is the only thing stored. An account with no stored name falls back to
 //! the plain `agy` lookup.
+
+mod accounts;
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -58,6 +58,8 @@ pub struct AgyCommand {
 pub struct AgyUsage {
     #[serde(default)]
     pub groups: Vec<AgyGroup>,
+    #[serde(skip)]
+    pub observed_at: Option<DateTime<Utc>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -146,7 +148,16 @@ impl AgyProvider {
 }
 
 async fn run_usage_with(binary: PathBuf) -> ProviderResult<AgyUsage> {
+    let (binary, account) = match accounts::launcher(&binary) {
+        Some((target, account)) => (target, Some(account)),
+        None => (binary, None),
+    };
     let mut command = tokio::process::Command::new(binary);
+    if account.is_some() {
+        // A poller started under systemd's NoNewPrivileges could never mount
+        // the accounts. Only read results from the user's existing poller.
+        command.env("AGY_ACCOUNTS_NO_AUTOSTART", "1");
+    }
     command
         .args(["usage", "--json"])
         .stdin(Stdio::null())
@@ -162,13 +173,17 @@ async fn run_usage_with(binary: PathBuf) -> ProviderResult<AgyUsage> {
             message: format!("agy usage could not start: {error}"),
         })?;
     if !output.status.success() {
-        return Err(ProviderError::AuthenticationInvalid {
-            message: format!(
-                "agy usage exited with {}: {}",
-                output.status,
-                String::from_utf8_lossy(&output.stderr).trim()
-            ),
+        let detail = String::from_utf8_lossy(&output.stderr)
+            .replace(ullage_core::is_unsafe_identity_character, " ");
+        let message = format!("agy usage exited with {}: {}", output.status, detail.trim());
+        return Err(if account.is_some() {
+            ProviderError::Network { message }
+        } else {
+            ProviderError::AuthenticationInvalid { message }
         });
+    }
+    if let Some(account) = account {
+        return accounts::parse_report(&output.stdout, account, Utc::now());
     }
     parse_usage(&output.stdout)
 }
@@ -275,7 +290,7 @@ pub fn normalize_usage(usage: AgyUsage, observed_at: DateTime<Utc>) -> Subscript
         account_label: None,
         plan: None,
         subscription_expires_at: None,
-        observed_at,
+        observed_at: usage.observed_at.unwrap_or(observed_at),
         windows,
     }
 }
