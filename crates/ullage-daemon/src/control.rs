@@ -390,9 +390,7 @@ impl ControlService {
                             let metrics = config.map(|c| c.metrics).unwrap_or_default();
                             snapshot
                                 .into_iter()
-                                .map(|snapshot| {
-                                    snapshot_payload(snapshot, label.clone(), &metrics)
-                                })
+                                .map(|snapshot| snapshot_payload(snapshot, label.clone(), &metrics))
                                 .collect()
                         }),
                     }
