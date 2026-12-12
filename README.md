@@ -1,6 +1,16 @@
-# Ullage: Every AI Subscription's Remaining Quota on One Screen
+<div align="center">
 
-Languages: [English](README.md) · [简体中文](README-CN.md)
+<img src="docs/images/ullage-icon.svg" alt="Ullage logo" width="128">
+
+# Ullage
+
+Every AI subscription's remaining quota and reset countdown on one screen.
+
+**English** | [简体中文](README-CN.md)
+
+</div>
+
+[![Ullage - Every AI Subscription's Quota on One Screen](docs/star-please.png)](https://github.com/dualface/ullage-cli)
 
 A local daemon and CLI. It periodically checks subscription usage for Claude, ChatGPT, Grok, Cursor, OpenCode Go, Devin, codex2api, sub2api, and Antigravity (agy), and gathers the remaining quota and reset time of every window into one terminal view.
 
@@ -858,11 +868,14 @@ MIT. See [`LICENSE`](LICENSE).
 
 ---
 
-## More Projects by the Author
+## Author & More Projects
 
-Explore other projects by [dualface](https://dualface.dev/):
+Created by **dualface** — [Homepage](https://dualface.dev/) | [X (@dualface)](https://x.com/dualface) | [Email](mailto:dualface@gmail.com)
 
-- [Kander](https://github.com/dualface/kander): rule-driven multi-agent kanban orchestration, with independent review and delivery gates.
-- [ste-zh](https://github.com/dualface/ste-zh): an agent skill that makes agents report results in Chinese by ASD-STE100 principles: conclusion first, fixed status words, explicit verification state.
-- [ask-user-question](https://github.com/dualface/ask-user-question): an agent skill that makes agents ask you to decide through their structured question tool, with a numbered text format as the fallback.
 - [QuickTUI](https://quicktui.ai/): a full terminal for any coding agent, on your phone. Self-hosted, direct connection. Free for a single host.
+- [Kander](https://github.com/dualface/kander): strict rule-driven multi-agent kanban orchestration with built-in independent review and delivery gates.
+- [ullage-win](https://github.com/dualface/ullage-win): a floating Windows desktop widget that displays subscription usage from your Ullage daemon.
+- [craft-skills](https://github.com/dualface/craft-skills): pure-text operational Agent Skills for catching silent engineering bugs, sharpening interface copy, and elevating UI craft.
+- [ste-zh](https://github.com/dualface/ste-zh): an agent skill that makes agents report results in Simplified Chinese by ASD-STE100 principles: conclusion first, fixed status words, explicit verification state.
+- [ste-zht](https://github.com/dualface/ste-zht): Traditional Chinese (繁體中文) edition of the ASD-STE100 agent reporting skill.
+- [ask-user-question](https://github.com/dualface/ask-user-question): an agent skill that makes agents ask you to decide through their structured question tool, with a numbered text format as the fallback.
