@@ -4,11 +4,17 @@
 //! the only usage source is `agy usage --json`, which reads the sign-in the
 //! local `agy` installation already holds. The provider therefore keeps no
 //! credential, signs in by checking that the command works, and reports
-//! whichever account `agy` itself is signed in to. Several ullage accounts
-//! for this provider would all show that same account.
+//! whichever account `agy` itself is signed in to.
+//!
+//! One ullage account maps to one executable name. A multi-account setup that
+//! keeps each sign-in behind its own launcher (for example `agy-1` and `agy-2`
+//! symlinks in `~/.local/bin`) registers one ullage account per launcher; the
+//! name is the only thing stored. An account with no stored name falls back to
+//! the plain `agy` lookup.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -16,7 +22,8 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use ullage_auth::{
-    AuthChallenge, AuthCompleteRequest, AuthMethod, AuthStartRequest, AuthState, LogoutRequest,
+    AuthChallenge, AuthCompleteRequest, AuthInputRequest, AuthMethod, AuthStartRequest, AuthState,
+    Credential, CredentialError, CredentialKey, CredentialStore, LogoutRequest, SecretValue,
 };
 use ullage_core::{
     Capability, MeasurementUnit, Provider, ProviderDescriptor, ProviderError, ProviderId,
@@ -27,6 +34,11 @@ use ullage_core::{
 pub const PROVIDER_ID: &str = "agy";
 /// Overrides the `agy` executable, for daemons whose PATH lacks it.
 pub const BINARY_ENV: &str = "ULLAGE_AGY_BIN";
+const DEFAULT_BINARY_NAME: &str = "agy";
+/// Credential field holding the executable name chosen at sign-in.
+const BINARY_FIELD: &str = "binary";
+/// Longest executable name accepted at sign-in.
+const MAX_BINARY_NAME_LEN: usize = 64;
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(30);
 static FLOW_SEQUENCE: AtomicU64 = AtomicU64::new(1);
 
@@ -67,6 +79,7 @@ pub struct AgyBucket {
 #[derive(Default)]
 pub struct AgyProvider {
     binary: Option<PathBuf>,
+    credentials: Option<(Arc<CredentialStore>, CredentialKey)>,
 }
 
 impl AgyProvider {
@@ -78,68 +91,144 @@ impl AgyProvider {
     pub fn with_binary(binary: impl Into<PathBuf>) -> Self {
         Self {
             binary: Some(binary.into()),
+            credentials: None,
         }
     }
 
-    fn resolve_binary(&self) -> Option<PathBuf> {
+    /// Binds the instance to one ullage account, whose chosen executable name
+    /// lives in `credentials`.
+    pub fn with_store_for_account(
+        credentials: Arc<CredentialStore>,
+        account_id: &str,
+    ) -> ProviderResult<Self> {
+        let key = CredentialKey::new(PROVIDER_ID, account_id).map_err(credential_error)?;
+        Ok(Self {
+            binary: None,
+            credentials: Some((credentials, key)),
+        })
+    }
+
+    /// The executable name stored for this account, if it ever signed in with
+    /// one.
+    fn stored_name(&self) -> ProviderResult<Option<String>> {
+        let Some((store, key)) = &self.credentials else {
+            return Ok(None);
+        };
+        let stored = match store.get(key) {
+            Ok(stored) => stored,
+            Err(CredentialError::NotFound) => return Ok(None),
+            Err(error) => return Err(credential_error(error)),
+        };
+        let name = stored
+            .credential()
+            .get(BINARY_FIELD)
+            .and_then(|value| String::from_utf8(value.expose().to_vec()).ok())
+            .filter(|name| valid_binary_name(name))
+            .ok_or_else(|| credential_error(CredentialError::CorruptCredential))?;
+        Ok(Some(name))
+    }
+
+    /// Finds the executable this account should run.
+    fn resolve_binary(&self) -> ProviderResult<Option<PathBuf>> {
         if let Some(binary) = &self.binary {
-            return binary.is_file().then(|| binary.clone());
+            return Ok(binary.is_file().then(|| binary.clone()));
         }
-        if let Some(binary) = std::env::var_os(BINARY_ENV).filter(|value| !value.is_empty()) {
-            let binary = PathBuf::from(binary);
-            return binary.is_file().then_some(binary);
+        if let Some(name) = self.stored_name()? {
+            return Ok(find_named(&name));
         }
-        let mut candidates: Vec<PathBuf> = std::env::var_os("PATH")
-            .map(|path| std::env::split_paths(&path).collect())
-            .unwrap_or_default();
-        // A daemon started by a service manager often runs without the
-        // user's shell PATH, while the agy installer targets ~/.local/bin.
-        if let Some(home) = std::env::var_os("HOME") {
-            candidates.push(Path::new(&home).join(".local/bin"));
-        }
-        candidates
-            .into_iter()
-            .map(|dir| dir.join(executable_name()))
-            .find(|candidate| candidate.is_file())
+        Ok(resolve_default_binary())
     }
 
     async fn run_usage(&self) -> ProviderResult<AgyUsage> {
-        let binary = self.resolve_binary().ok_or_else(not_installed)?;
-        let mut command = tokio::process::Command::new(binary);
-        command
-            .args(["usage", "--json"])
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        let output = tokio::time::timeout(COMMAND_TIMEOUT, command.output())
-            .await
-            .map_err(|_| ProviderError::Network {
-                message: "agy usage timed out".into(),
-            })?
-            .map_err(|error| ProviderError::Network {
-                message: format!("agy usage could not start: {error}"),
-            })?;
-        if !output.status.success() {
-            return Err(ProviderError::AuthenticationInvalid {
-                message: format!(
-                    "agy usage exited with {}: {}",
-                    output.status,
-                    String::from_utf8_lossy(&output.stderr).trim()
-                ),
-            });
-        }
-        parse_usage(&output.stdout)
+        let binary = self.resolve_binary()?.ok_or_else(not_installed)?;
+        run_usage_with(binary).await
     }
 }
 
-fn executable_name() -> &'static str {
-    if cfg!(windows) { "agy.exe" } else { "agy" }
+async fn run_usage_with(binary: PathBuf) -> ProviderResult<AgyUsage> {
+    let mut command = tokio::process::Command::new(binary);
+    command
+        .args(["usage", "--json"])
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .kill_on_drop(true);
+    let output = tokio::time::timeout(COMMAND_TIMEOUT, command.output())
+        .await
+        .map_err(|_| ProviderError::Network {
+            message: "agy usage timed out".into(),
+        })?
+        .map_err(|error| ProviderError::Network {
+            message: format!("agy usage could not start: {error}"),
+        })?;
+    if !output.status.success() {
+        return Err(ProviderError::AuthenticationInvalid {
+            message: format!(
+                "agy usage exited with {}: {}",
+                output.status,
+                String::from_utf8_lossy(&output.stderr).trim()
+            ),
+        });
+    }
+    parse_usage(&output.stdout)
+}
+
+/// The default lookup: the `ULLAGE_AGY_BIN` override, then plain `agy`.
+fn resolve_default_binary() -> Option<PathBuf> {
+    if let Some(binary) = std::env::var_os(BINARY_ENV).filter(|value| !value.is_empty()) {
+        let binary = PathBuf::from(binary);
+        return binary.is_file().then_some(binary);
+    }
+    find_named(DEFAULT_BINARY_NAME)
+}
+
+/// Looks `name` up on PATH, then in `~/.local/bin`.
+fn find_named(name: &str) -> Option<PathBuf> {
+    let file_name = executable_file_name(name);
+    let mut candidates: Vec<PathBuf> = std::env::var_os("PATH")
+        .map(|path| std::env::split_paths(&path).collect())
+        .unwrap_or_default();
+    // A daemon started by a service manager often runs without the user's
+    // shell PATH, while the agy installer targets ~/.local/bin.
+    if let Some(home) = std::env::var_os("HOME") {
+        candidates.push(Path::new(&home).join(".local/bin"));
+    }
+    candidates
+        .into_iter()
+        .map(|dir| dir.join(&file_name))
+        .find(|candidate| candidate.is_file())
+}
+
+fn executable_file_name(name: &str) -> String {
+    if cfg!(windows) && !name.ends_with(".exe") {
+        format!("{name}.exe")
+    } else {
+        name.to_owned()
+    }
+}
+
+/// A bare file name, never a path: the name comes from a client request, so
+/// it must not be able to point the daemon at an arbitrary location.
+fn valid_binary_name(name: &str) -> bool {
+    name.len() <= MAX_BINARY_NAME_LEN
+        && name
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphanumeric())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
 }
 
 fn not_installed() -> ProviderError {
     ProviderError::AuthenticationInvalid {
         message: format!("agy executable not found; install agy or set {BINARY_ENV}"),
+    }
+}
+
+fn credential_error(error: CredentialError) -> ProviderError {
+    ProviderError::ProtocolIncompatible {
+        message: error.provider_message("agy credential storage is unavailable or invalid"),
     }
 }
 
@@ -200,10 +289,10 @@ fn window_label(window: &str) -> &str {
     }
 }
 
-fn authenticated() -> AuthState {
+fn authenticated(name: Option<&str>) -> AuthState {
     AuthState::Authenticated {
-        account_label: None,
-        account_key: None,
+        account_label: name.map(str::to_owned),
+        account_key: name.map(str::to_owned),
         expires_at: None,
     }
 }
@@ -226,7 +315,14 @@ impl Provider for AgyProvider {
     }
 
     async fn start_auth(&self, _request: AuthStartRequest) -> ProviderResult<AuthChallenge> {
-        if self.resolve_binary().is_none() {
+        // Only an account bound to a store can remember a chosen name, so
+        // only it asks for one.
+        let input = self.credentials.is_some().then(|| {
+            AuthInputRequest::visible(format!(
+                "the name of the agy executable, such as agy-2 ({DEFAULT_BINARY_NAME} for the default)"
+            ))
+        });
+        if input.is_none() && self.resolve_binary()?.is_none() {
             return Err(not_installed());
         }
         Ok(AuthChallenge {
@@ -235,25 +331,64 @@ impl Provider for AgyProvider {
             verification_uri: None,
             user_code: None,
             expires_at: None,
-            input: None,
+            input,
         })
     }
 
-    async fn complete_auth(&self, _request: AuthCompleteRequest) -> ProviderResult<AuthState> {
-        self.run_usage().await?;
-        Ok(authenticated())
+    async fn complete_auth(&self, request: AuthCompleteRequest) -> ProviderResult<AuthState> {
+        let Some((store, key)) = &self.credentials else {
+            self.run_usage().await?;
+            return Ok(authenticated(None));
+        };
+        let name = request
+            .authorization_code
+            .as_deref()
+            .map(str::trim)
+            .filter(|name| !name.is_empty())
+            .unwrap_or(DEFAULT_BINARY_NAME);
+        if !valid_binary_name(name) {
+            return Err(ProviderError::AuthenticationInvalid {
+                message: "the agy executable must be a bare file name such as agy-2".into(),
+            });
+        }
+        let binary = find_named(name).ok_or_else(|| ProviderError::AuthenticationInvalid {
+            message: format!("{name} was not found on PATH or in ~/.local/bin"),
+        })?;
+        run_usage_with(binary).await?;
+        let mut credential = Credential::new();
+        credential
+            .insert(BINARY_FIELD, SecretValue::new(name.as_bytes().to_vec()))
+            .map_err(credential_error)?;
+        store.set(key, credential).map_err(credential_error)?;
+        Ok(authenticated(Some(name)))
     }
 
     async fn auth_status(&self) -> ProviderResult<AuthState> {
-        Ok(if self.resolve_binary().is_some() {
-            authenticated()
+        if let Some(name) = self.stored_name()? {
+            return Ok(if find_named(&name).is_some() {
+                authenticated(Some(&name))
+            } else {
+                AuthState::Invalid {
+                    reason: format!("{name} was not found on PATH or in ~/.local/bin"),
+                    account_key: Some(name),
+                }
+            });
+        }
+        Ok(if self.resolve_binary()?.is_some() {
+            authenticated(None)
         } else {
             AuthState::NotAuthenticated
         })
     }
 
     async fn logout(&self, _request: LogoutRequest) -> ProviderResult<()> {
-        // The sign-in belongs to agy; ullage holds nothing to remove.
+        // The sign-in belongs to agy; ullage only forgets the chosen name.
+        if let Some((store, key)) = &self.credentials {
+            match store.delete(key) {
+                Ok(()) | Err(CredentialError::NotFound) => {}
+                Err(error) => return Err(credential_error(error)),
+            }
+        }
         Ok(())
     }
 
@@ -320,5 +455,104 @@ mod tests {
             provider.query(UsageQuery::default()).await,
             Err(ProviderError::AuthenticationInvalid { .. })
         ));
+    }
+
+    #[test]
+    fn binary_names_are_bare_file_names() {
+        for good in ["agy", "agy-2", "agy_work.3"] {
+            assert!(valid_binary_name(good), "{good}");
+        }
+        for bad in ["", "-agy", ".agy", "..", "a/b", "/bin/agy", "a b", "agy\n"] {
+            assert!(!valid_binary_name(bad), "{bad:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    mod accounts {
+        use std::os::unix::fs::PermissionsExt;
+
+        use ullage_auth::{FileFallbackOptions, FileStore};
+
+        use super::*;
+
+        const FAKE_USAGE: &str = "#!/bin/sh\necho '{\"status\":\"SUCCESS\",\"command\":{\"data\":{\"groups\":[{\"name\":\"G\",\"buckets\":[{\"id\":\"b\",\"window\":\"5h\",\"remaining_fraction\":0.5,\"reset_time\":null}]}]}}}'\n";
+
+        fn store(dir: &Path) -> Arc<CredentialStore> {
+            let options = FileFallbackOptions::new(dir.join("vault")).unwrap();
+            Arc::new(CredentialStore::new(FileStore::new(options).unwrap()))
+        }
+
+        /// A fake launcher in a temp dir, which is put on PATH by the caller.
+        fn install_fake(dir: &Path, name: &str) {
+            let path = dir.join(name);
+            std::fs::write(&path, FAKE_USAGE).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+
+        fn complete(name: &str) -> AuthCompleteRequest {
+            AuthCompleteRequest {
+                flow_id: "agy-1".into(),
+                authorization_code: Some(name.into()),
+                redirect_uri: None,
+            }
+        }
+
+        #[tokio::test]
+        async fn custom_name_is_stored_per_account_and_queried() {
+            let dir = tempfile::tempdir().unwrap();
+            install_fake(dir.path(), "agy-test-2");
+            let store = store(dir.path());
+            // SAFETY: this is the only test that touches the environment, and
+            // the others never read PATH.
+            unsafe { std::env::set_var("PATH", dir.path()) };
+
+            let provider = AgyProvider::with_store_for_account(store.clone(), "acct-2").unwrap();
+            let challenge = provider
+                .start_auth(AuthStartRequest::default())
+                .await
+                .unwrap();
+            assert!(challenge.input.is_some());
+
+            let state = provider
+                .complete_auth(complete("agy-test-2"))
+                .await
+                .unwrap();
+            assert_eq!(
+                state,
+                AuthState::Authenticated {
+                    account_label: Some("agy-test-2".into()),
+                    account_key: Some("agy-test-2".into()),
+                    expires_at: None,
+                }
+            );
+
+            // A fresh instance for the same account reads the stored name.
+            let again = AgyProvider::with_store_for_account(store.clone(), "acct-2").unwrap();
+            let QueryOutcome::Complete { data } = again.query(UsageQuery::default()).await.unwrap()
+            else {
+                panic!("expected a complete outcome");
+            };
+            assert_eq!(data.groups[0].buckets[0].remaining_fraction, 0.5);
+
+            // Another account has no stored name and does not inherit it.
+            let other = AgyProvider::with_store_for_account(store.clone(), "acct-3").unwrap();
+            assert_eq!(other.stored_name().unwrap(), None);
+
+            again.logout(LogoutRequest::default()).await.unwrap();
+            assert_eq!(again.stored_name().unwrap(), None);
+        }
+
+        #[tokio::test]
+        async fn rejects_paths_and_missing_names() {
+            let dir = tempfile::tempdir().unwrap();
+            let provider = AgyProvider::with_store_for_account(store(dir.path()), "acct").unwrap();
+            for bad in ["/bin/sh", "../agy", "agy-does-not-exist-xyz"] {
+                assert!(matches!(
+                    provider.complete_auth(complete(bad)).await,
+                    Err(ProviderError::AuthenticationInvalid { .. })
+                ));
+            }
+            assert_eq!(provider.stored_name().unwrap(), None);
+        }
     }
 }

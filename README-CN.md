@@ -140,9 +140,11 @@ ullage auth login
 - sub2api：一行 `base_url admin_key upstream_ref`——网关 base URL（HTTPS
   或环回 HTTP）、网关设置里生成的 admin API key、上游账号 id 或 name——
   无回显地输入
-- agy（Antigravity）：无需粘贴。Ullage 运行 `agy usage --json`，显示本机
-  `agy` CLI 当前登录的账号，因此只支持一个 agy 账号。守护进程在 PATH 和
-  `~/.local/bin` 里都找不到 `agy` 时，可设置 `ULLAGE_AGY_BIN`
+- agy（Antigravity）：`agy` 可执行文件的名字，例如 `agy` 或 `agy-2`。Ullage 运行
+  `<名字> usage --json`，显示该启动器当前登录的账号，因此有多个启动器时（例如
+  `~/.local/bin` 里的 `agy-1`..`agy-3` 符号链接）每个启动器对应一个 Ullage 账号。
+  名字必须是纯文件名，并能在守护进程的 PATH 或 `~/.local/bin` 里找到。没有保存
+  过名字的账号仍然运行 `agy`；守护进程找不到它时，可设置 `ULLAGE_AGY_BIN`
 
 登录之后，`ullage show --all` 看起来像这样：
 

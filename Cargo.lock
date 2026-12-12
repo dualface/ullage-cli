@@ -2627,6 +2627,7 @@ dependencies = [
  "chrono",
  "serde",
  "serde_json",
+ "tempfile",
  "tokio",
  "ullage-auth",
  "ullage-core",

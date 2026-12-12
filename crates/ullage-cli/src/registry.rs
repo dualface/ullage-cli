@@ -146,6 +146,7 @@ pub fn registry_with_credentials(
     let devin_credentials = credentials.clone();
     let codex2api_credentials = credentials.clone();
     let sub2api_credentials = credentials.clone();
+    let agy_credentials = credentials.clone();
     let cursor_api: Arc<dyn ullage_provider_cursor::CursorApi> = Arc::new(
         ullage_provider_cursor::HttpCursorApi::new()
             .map_err(|_| "Cursor provider initialization failed")?,
@@ -245,10 +246,21 @@ pub fn registry_with_credentials(
         )
         .map_err(|_| "sub2api provider registration failed")?;
 
-    // agy keeps its own sign-in and only reports it through its CLI, so
-    // every account id shares one instance that reads that sign-in.
+    // agy keeps its own sign-in and only reports it through its CLI, so an
+    // account stores nothing but the name of the executable to run, such as
+    // one of several `agy-N` launchers.
     registry
-        .register(ullage_provider_agy::AgyProvider::new())
+        .register_factory(
+            descriptor(PROVIDER_AGY, "Antigravity", false),
+            move |account_id| {
+                Ok(
+                    Arc::new(ullage_provider_agy::AgyProvider::with_store_for_account(
+                        agy_credentials.clone(),
+                        account_id,
+                    )?) as Arc<dyn RegisteredProvider>,
+                )
+            },
+        )
         .map_err(|_| "agy provider registration failed")?;
     Ok(registry)
 }

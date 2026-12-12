@@ -143,10 +143,13 @@ You do not need the internal account ID. Each provider says what to paste:
 - sub2api: `base_url admin_key upstream_ref` — the gateway base URL (HTTPS or
   loopback HTTP), the admin API key from the gateway settings, and the
   upstream account id or name — typed without echo as one line
-- agy (Antigravity): nothing to paste. Ullage runs `agy usage --json` and
-  reports whatever account the local `agy` CLI is signed in to, so only one
-  agy account is supported. Set `ULLAGE_AGY_BIN` if the daemon cannot find
-  `agy` on its PATH or in `~/.local/bin`
+- agy (Antigravity): the name of the `agy` executable, for example `agy` or
+  `agy-2`. Ullage runs `<name> usage --json` and reports whatever account that
+  launcher is signed in to, so a setup with several launchers (such as
+  `agy-1`..`agy-3` symlinks in `~/.local/bin`) gets one Ullage account per
+  launcher. The name must be a bare file name found on the daemon's PATH or in
+  `~/.local/bin`. An account that never stored a name runs plain `agy`; set
+  `ULLAGE_AGY_BIN` if the daemon cannot find it
 
 After login, `ullage show --all` looks like this:
 
