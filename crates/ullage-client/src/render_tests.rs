@@ -42,7 +42,6 @@ fn snapshot_headers_redact_control_characters_in_ids() {
             ),
             snapshot("second", "claude\n==== ACCOUNT forged (x) ===="),
         ],
-        false,
         true,
         false,
         &palette(),
@@ -79,7 +78,6 @@ fn snapshot_headers_read_provider_from_partial_outcomes() {
     }];
     let output = render_snapshots(
         &snapshots,
-        false,
         true,
         false,
         &palette(),
@@ -102,7 +100,6 @@ fn summary_headers_redact_control_characters_in_ids_and_plans() {
             last_error_at: None,
             metrics: Vec::new(),
         }],
-        false,
         false,
         false,
         &palette(),
@@ -129,7 +126,6 @@ fn summary_headers_omit_an_absent_plan() {
         &[snapshot("primary", "claude")],
         false,
         false,
-        false,
         &palette(),
         &MetricFilterChoice::Persisted,
     );
@@ -144,7 +140,6 @@ fn snapshots_group_accounts_by_provider() {
             snapshot("solo", "cursor"),
             snapshot("second", "claude"),
         ],
-        false,
         false,
         false,
         &palette(),
@@ -166,7 +161,6 @@ fn headers_name_the_account_only_when_a_provider_repeats() {
         ],
         false,
         false,
-        false,
         &palette(),
         &MetricFilterChoice::Persisted,
     );
@@ -179,7 +173,6 @@ fn headers_name_the_account_only_when_a_provider_repeats() {
 fn a_snapshot_without_summarizable_data_falls_back_to_the_raw_table() {
     let output = render_snapshots(
         &[snapshot("primary", "claude")],
-        false,
         false,
         false,
         &palette(),
@@ -213,7 +206,6 @@ fn diagnose_redacts_control_characters_in_partial_failure_scope() {
     }];
     let output = render_snapshots(
         &snapshots,
-        false,
         false,
         true,
         &palette(),

@@ -64,8 +64,8 @@ endpoint, and the user-level service entry.
 - `Debug` and `Display` of tokens, refresh errors, and provider HTTP errors
   must not include secret material.
 - The daemon sanitizes provider errors before persist and control responses.
-  CLI output redacts personal values unless `--reveal` is set. Error details
-  stay redacted even with `--reveal`. `--diagnose` or `ULLAGE_DIAGNOSE=1`
+  CLI output prints account labels as is. Error details stay redacted.
+  `--diagnose` or `ULLAGE_DIAGNOSE=1`
   shows sanitized partial-failure scope and category, and is the only way to
   attach the provider's original error text on authentication and probe
   command failures. A diagnostic on any other response is invalid.

@@ -302,7 +302,6 @@ pub(crate) fn interactive_login(
     cli: &Cli,
 ) -> RunOutput {
     let format = cli.output;
-    let reveal = cli.reveal;
     let diagnose = crate::diagnostics_requested(cli.diagnose);
     if !prompt.is_interactive() {
         return error_output_with_options(
@@ -326,7 +325,6 @@ pub(crate) fn interactive_login(
         Ok(account) => render_result(
             ControlResult::Account(account),
             format,
-            reveal,
             cli.raw,
             false,
             cli.color,

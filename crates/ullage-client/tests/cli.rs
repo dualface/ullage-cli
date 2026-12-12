@@ -306,7 +306,7 @@ fn compact_json_is_a_stable_snapshot() {
             "{\"result\":\"snapshots\",\"payload\":[",
             "{\"account_id\":\"primary\",\"usage\":{\"outcome\":\"complete\",\"data\":{",
             "\"provider\":\"claude\",",
-            "\"account_label\":\"[redacted]\",\"plan\":\"pro\",",
+            "\"account_label\":\"person@example.test\",\"plan\":\"pro\",",
             "\"subscription_expires_at\":null,\"observed_at\":\"2026-08-27T12:00:00Z\",",
             "\"windows\":[]}},\"last_success_at\":\"2026-08-27T12:00:00Z\",",
             "\"stale\":false,\"last_error\":null,\"last_error_at\":null,",
@@ -370,7 +370,7 @@ fn partial_success_has_data_and_a_distinct_exit_code() {
             &MockClient::new(responder),
         );
         assert_eq!(output.code, ExitCode::Partial);
-        assert!(!output.stdout.contains("person@example.test"));
+        assert!(output.stdout.contains("person@example.test"));
         assert!(!output.stdout.contains("secret-scope"));
         assert!(!output.stdout.contains("sensitive detail"));
         assert!(output.stdout.contains("[redacted]"));
@@ -1314,7 +1314,7 @@ fn every_free_text_argument_rejects_control_characters() {
 }
 
 #[test]
-fn reveal_never_exposes_error_details_in_json_output() {
+fn json_output_never_exposes_error_details() {
     fn partial(request: &ControlRequest) -> Result<ControlResponse, ClientError> {
         Ok(response(
             request,
@@ -1367,7 +1367,7 @@ fn reveal_never_exposes_error_details_in_json_output() {
     ];
     for format in ["json", "pretty-json"] {
         for (responder, command) in cases {
-            let mut arguments = vec!["ullage", "--output", format, "--reveal"];
+            let mut arguments = vec!["ullage", "--output", format];
             arguments.extend_from_slice(command);
             let output = run_from(arguments, &MockClient::new(*responder));
             for secret in ["secret-scope", "secret-partial", "secret-auth"] {
@@ -1486,7 +1486,7 @@ fn accepts_registry_not_found_from_a_probe() {
 }
 
 #[test]
-fn authentication_uri_is_hidden_unless_revealed() {
+fn authentication_uri_is_printed_in_every_format() {
     fn responder(request: &ControlRequest) -> Result<ControlResponse, ClientError> {
         Ok(response(
             request,
@@ -1516,24 +1516,9 @@ fn authentication_uri_is_hidden_unless_revealed() {
             &client,
         );
         assert_eq!(output.code, ExitCode::Success);
-        assert!(output.stdout.contains("[redacted]"));
-        assert!(!output.stdout.contains("state=sensitive"));
+        assert!(output.stdout.contains("state=sensitive"), "{format}");
+        assert!(!output.stdout.contains("[redacted]"), "{format}");
     }
-    let revealed = run_from(
-        [
-            "ullage",
-            "--output",
-            "json",
-            "--reveal",
-            "auth",
-            "login",
-            "claude",
-            "--account",
-            "primary",
-        ],
-        &client,
-    );
-    assert!(revealed.stdout.contains("state=sensitive"));
 }
 
 #[test]
@@ -1580,31 +1565,15 @@ fn authentication_values_cannot_inject_terminal_controls() {
         ))
     }
     let client = MockClient::new(responder);
-    let hidden = run_from(
+    let output = run_from(
         ["ullage", "auth", "login", "claude", "--account", "primary"],
         &client,
     );
-    let revealed = run_from(
-        [
-            "ullage",
-            "--reveal",
-            "auth",
-            "login",
-            "claude",
-            "--account",
-            "primary",
-        ],
-        &client,
-    );
 
-    assert_eq!(hidden.code, ExitCode::ProtocolError);
-    assert_eq!(revealed.code, ExitCode::ProtocolError);
-    assert!(hidden.stdout.is_empty());
-    assert!(revealed.stdout.is_empty());
-    assert!(!hidden.stdout.contains('\u{1b}'));
-    assert!(!revealed.stdout.contains('\u{1b}'));
-    assert!(!hidden.stderr.contains('\u{1b}'));
-    assert!(!revealed.stderr.contains('\u{1b}'));
+    assert_eq!(output.code, ExitCode::ProtocolError);
+    assert!(output.stdout.is_empty());
+    assert!(!output.stdout.contains('\u{1b}'));
+    assert!(!output.stderr.contains('\u{1b}'));
 }
 
 #[test]
@@ -2051,12 +2020,9 @@ fn output_inference_stops_at_the_option_terminator() {
 }
 
 #[test]
-fn reveal_is_an_explicit_opt_in_for_sensitive_json_values() {
+fn json_output_includes_account_labels() {
     let client = MockClient::new(snapshot_result);
-    let output = run_from(
-        ["ullage", "--output", "json", "--reveal", "show", "primary"],
-        &client,
-    );
+    let output = run_from(["ullage", "--output", "json", "show", "primary"], &client);
 
     assert_eq!(output.code, ExitCode::Success);
     assert!(output.stdout.contains("person@example.test"));
@@ -2323,11 +2289,7 @@ fn interactive_login_creates_authenticates_and_names_an_account() {
         "",
     ]);
 
-    let output = run_from_with(
-        ["ullage", "--reveal", "auth", "login"],
-        &client,
-        &mut prompt,
-    );
+    let output = run_from_with(["ullage", "auth", "login"], &client, &mut prompt);
 
     assert_eq!(output.code, ExitCode::Success, "{}", output.stderr);
     assert!(output.stdout.contains("account-1"), "{}", output.stdout);
@@ -2398,11 +2360,7 @@ fn interactive_login_offers_existing_accounts_and_keeps_their_label() {
     // current label even though the provider returned a different identity.
     let mut prompt = ullage_cli::prompt::ScriptedPrompt::new(["1", "2", "code#flow-1", ""]);
 
-    let output = run_from_with(
-        ["ullage", "--reveal", "auth", "login"],
-        &client,
-        &mut prompt,
-    );
+    let output = run_from_with(["ullage", "auth", "login"], &client, &mut prompt);
 
     assert_eq!(output.code, ExitCode::Success, "{}", output.stderr);
     assert!(!client.saw(|command| matches!(command, ControlCommand::AddAccount { .. })));
@@ -2747,7 +2705,7 @@ fn show_header_aligns_account_and_usage_keys_in_one_paragraph() {
         .find(|line| line.starts_with("ACCOUNT_LABEL"))
         .unwrap();
     let status_value = status.find("current").unwrap();
-    let label_value = label.find("[redacted]").unwrap();
+    let label_value = label.find("person@example.test").unwrap();
     assert_eq!(
         status_value, label_value,
         "show header values should share one column:\n{}",
@@ -3061,7 +3019,7 @@ fn missing_subcommands_print_layer_help_to_stderr() {
     assert!(!with_global.stderr.contains("requires a subcommand"));
 
     let nested_with_global = run_from(
-        ["ullage", "account", "--reveal"],
+        ["ullage", "account", "--raw"],
         &MockClient::with_daemon_result(Ok(())),
     );
     assert_eq!(nested_with_global.code, ExitCode::Usage);
@@ -3707,28 +3665,19 @@ fn hostile_provider_strings_never_reach_the_summary_renderer() {
 }
 
 #[test]
-fn raw_never_widens_what_the_summary_redacts() {
+fn only_the_raw_table_carries_the_account_label() {
     for arguments in [
         vec!["ullage", "--color", "never", "--raw", "show", "primary"],
         vec!["ullage", "--color", "never", "show", "primary"],
     ] {
-        let hidden = run_from(arguments.clone(), &MockClient::new(summary_result));
-        assert!(
-            !hidden.stdout.contains("person@example.test"),
-            "{:?}\n{}",
-            arguments,
-            hidden.stdout
-        );
-
-        let mut revealing = arguments.clone();
-        revealing.insert(1, "--reveal");
-        let revealed = run_from(revealing, &MockClient::new(summary_result));
+        let output = run_from(arguments.clone(), &MockClient::new(summary_result));
         assert_eq!(
-            revealed.stdout.contains("person@example.test"),
+            output.stdout.contains("person@example.test"),
             arguments.contains(&"--raw"),
-            "the account label is a raw-table field either way:\n{}",
-            revealed.stdout
+            "the account label is a raw-table field:\n{}",
+            output.stdout
         );
+        assert!(!output.stdout.contains("[redacted]"), "{}", output.stdout);
     }
 }
 
@@ -3950,7 +3899,7 @@ fn raw_table_output_is_byte_stable() {
             "==== claude ====\n",
             "STATUS         current\n",
             "PROVIDER       claude\n",
-            "ACCOUNT_LABEL  [redacted]\n",
+            "ACCOUNT_LABEL  person@example.test\n",
             "PLAN           pro\n",
             "OBSERVED_AT    2026-08-27T12:00:00+00:00\n",
             "EXPIRES_AT     -\n",

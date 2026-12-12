@@ -39,7 +39,7 @@ $ ullage tui
 - **九家提供方，多账户**：同一提供方可以添加多个账户，凭据和快照按账户隔离。
 - **后台定时探测**：守护进程按账户定时查询提供方（默认每 300 秒一次）。`show` 和 `tui` 只读已保存的快照，不打扰提供方。
 - **终端看板**：`ullage tui` 显示进度条和重置倒计时。终端变窄时逐级省略字段，手机大小的终端仍能看到额度什么时候恢复。
-- **凭据安全**：凭据存放在 macOS Keychain、Windows Credential Manager 或 Linux Secret Service。账户标签、授权 URL 等个人信息默认脱敏输出。
+- **凭据安全**：凭据存放在 macOS Keychain、Windows Credential Manager 或 Linux Secret Service。提供方的错误详情默认脱敏，加 `--diagnose` 才显示。
 - **可编程**：支持 JSON 输出。可选开启 HTTP API，客户端经一次性配对码配对后，按设备令牌访问。
 
 ---
@@ -456,7 +456,7 @@ ullage tui --vertical
         "outcome": "complete",
         "data": {
           "provider": "claude",
-          "account_label": "[redacted]",
+          "account_label": "work",
           "plan": "pro",
           "subscription_expires_at": null,
           "observed_at": "2026-08-27T12:00:00Z",
@@ -494,7 +494,7 @@ ullage tui --vertical
 | 缺失的 5h 或 weekly 窗口             | 省略；从不填合成零                                                                |
 | `unit.kind`                          | `requests`、`tokens`、`percent`、`credits`、`{"kind":"currency","code":"..."}`，或 `{"kind":"other","id":"...","label":"..."}` |
 | `limit`                              | 始终存在；供应商未报告上限时为 `null`                                             |
-| `resets_at`、`plan`、`account_label` | 未知时为 `null`。非 null 的 `account_label` 在没有 `--reveal` 时为 `[redacted]`   |
+| `resets_at`、`plan`、`account_label` | 未知时为 `null`。非 null 的 `account_label` 为已保存的标签原文 |
 | `subscription_expires_at`            | 提供方没有到期时间时为 `null`                                                     |
 | `"outcome":"partial"`                | 带 `failures`，即 `{"scope":"...","message":"..."}` 列表；没有 `--diagnose` 时两个值都是 `[redacted]`。CLI 退出码 `2` 表示部分成功 |
 | `last_error`                         | `null`、字符串（`network`、`authentication_invalid`、`protocol_incompatible`、`unsupported_capability`、`timeout`、`cancelled`、`provider_not_found`、`account_not_found`、`storage`），或 `{"rate_limited":{"retry_after_seconds":<数字或 null>}}` |

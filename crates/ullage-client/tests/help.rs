@@ -41,7 +41,7 @@ fn help_covers_exit_codes_examples_and_value_names() {
     assert_after_help(
         &command,
         &["auth", "login"],
-        "ullage --reveal auth login claude --account claude-work",
+        "ullage auth login claude --account claude-work",
     );
     assert_after_help(&command, &["probe"], "ullage probe claude-work");
     assert_after_help(&command, &["show"], "ullage show --all");

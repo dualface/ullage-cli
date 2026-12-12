@@ -41,7 +41,7 @@ const DAEMON_INSTALL_AFTER_HELP: &str = "Examples:
 const AUTH_LOGIN_AFTER_HELP: &str = "Examples:
   ullage auth login
   ullage auth login claude
-  ullage --reveal auth login claude --account claude-work";
+  ullage auth login claude --account claude-work";
 const PROBE_AFTER_HELP: &str = "Examples:
   ullage probe claude-work
   ullage probe claude-work --no-wait";
@@ -112,9 +112,6 @@ pub struct Cli {
     /// empty. JSON and pretty-json output never include ANSI sequences.
     #[arg(long, global = true, value_enum, default_value_t, value_name = "WHEN")]
     pub color: ColorMode,
-    /// Reveal personal and authentication values in output.
-    #[arg(long, global = true)]
-    pub reveal: bool,
     /// Print the raw provider table instead of the readable usage summary.
     ///
     /// Table output only. `--output json` and `--output pretty-json` ignore it
@@ -320,7 +317,7 @@ pub enum AuthCommand {
     ///
     /// With `--account`, login starts a non-interactive flow for an existing
     /// account id and prints the challenge. Finish it with `auth complete`.
-    /// Flow ids and authorization URIs stay redacted unless `--reveal` is set.
+    ///
     /// `--method` is a request: the provider may start a different challenge or
     /// reject an unsupported method. The provider argument is a provider id such
     /// as `claude`, not a display name.

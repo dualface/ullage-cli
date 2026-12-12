@@ -230,7 +230,6 @@ pub fn execute_with(
             Ok(()) => render_result(
                 ControlResult::Ack,
                 cli.output,
-                cli.reveal,
                 cli.raw,
                 false,
                 cli.color,
@@ -269,7 +268,6 @@ pub fn execute_with(
             Ok(()) => render_result(
                 ControlResult::Ack,
                 cli.output,
-                cli.reveal,
                 cli.raw,
                 false,
                 cli.color,
@@ -374,7 +372,6 @@ pub fn execute_with(
     let mut output = render_result(
         response.result,
         cli.output,
-        cli.reveal,
         cli.raw,
         diagnose,
         cli.color,

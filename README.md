@@ -29,7 +29,7 @@ One box per subscription. Each row is one window: the remaining share, the time 
 - **Nine providers, multiple accounts**: add several accounts for the same provider; credentials and snapshots are isolated per account.
 - **Background probing**: the daemon queries each account on a schedule (every 300 seconds by default). `show` and `tui` read saved snapshots and never call the provider.
 - **Terminal board**: `ullage tui` shows bars and reset countdowns. As the terminal narrows, fields drop in order, so a phone-sized terminal still shows when quota comes back.
-- **Credential safety**: credentials live in macOS Keychain, Windows Credential Manager, or Linux Secret Service. Account labels, authorization URLs, and similar personal values are redacted by default.
+- **Credential safety**: credentials live in macOS Keychain, Windows Credential Manager, or Linux Secret Service. Provider error details stay redacted unless you pass `--diagnose`.
 - **Scriptable**: JSON output, plus an optional HTTP API that clients reach with a device token after a one-time pairing code.
 
 ---
@@ -678,14 +678,13 @@ Weekly Opus  usage  remains 89%  --*****  [-#########]
 ```
 
 Global output flags: `--output table|json|pretty-json`, `--color auto|always|never`,
-`--raw`, and `--reveal`. `--color` defaults to `auto`, which colors table stdout
+and `--raw`. `--color` defaults to `auto`, which colors table stdout
 when it is a terminal and `NO_COLOR` is unset or empty. JSON and pretty-json
 output is never colored. `--raw` replaces the summary with the untranslated
 provider table (`WINDOW`, `MEASUREMENT`, `USED`, `LIMIT`, `UNIT`, `RESETS_AT`);
 it affects table output only and is a no-op for `--output json` and
-`--output pretty-json`. Without `--reveal`, account labels, auth URIs, flow IDs,
-and similar personal values are replaced with `[redacted]`. `--raw` does not
-change what is redacted. Error details stay redacted even with `--reveal`.
+`--output pretty-json`. Account labels, auth URIs, and flow IDs are printed as is.
+Provider error details are replaced with `[redacted]` unless `--diagnose` is set.
 
 `--diagnose` (or `ULLAGE_DIAGNOSE=1`) shows sanitized partial-failure scope and
 category on `show` and `probe`. On authentication and probe command failures it
@@ -708,7 +707,7 @@ Successful JSON is a tagged `ControlResult`. Compact
         "outcome": "complete",
         "data": {
           "provider": "claude",
-          "account_label": "[redacted]",
+          "account_label": "work",
           "plan": "pro",
           "subscription_expires_at": null,
           "observed_at": "2026-08-27T12:00:00Z",
@@ -746,7 +745,7 @@ Successful JSON is a tagged `ControlResult`. Compact
 | Missing 5h or weekly window | Omitted; never filled with synthetic zeros |
 | `unit.kind` | `requests`, `tokens`, `percent`, `credits`, `{"kind":"currency","code":"..."}`, or `{"kind":"other","id":"...","label":"..."}` |
 | `limit` | Always present; `null` when the vendor reports no cap |
-| `resets_at`, `plan`, `account_label` | `null` when unknown. A non-null `account_label` is `[redacted]` without `--reveal` |
+| `resets_at`, `plan`, `account_label` | `null` when unknown. A non-null `account_label` is the label as stored |
 | `subscription_expires_at` | `null` when the provider has no expiry |
 | `"outcome":"partial"` | Includes `failures`, a list of `{"scope":"...","message":"..."}`. Both values are `[redacted]` without `--diagnose`. CLI exit status `2` means partial success |
 | `last_error` | `null`, a string (`network`, `authentication_invalid`, `protocol_incompatible`, `unsupported_capability`, `timeout`, `cancelled`, `provider_not_found`, `account_not_found`, `storage`), or `{"rate_limited":{"retry_after_seconds":<n or null>}}` |

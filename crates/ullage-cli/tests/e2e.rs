@@ -997,31 +997,6 @@ async fn sensitive_material_is_absent_from_cli_errors_debug_and_fixtures() {
         assert!(rendered.contains("[REDACTED]"), "{rendered}");
     }
 
-    let usage = SubscriptionUsage {
-        provider: ProviderId::new("claude"),
-        account_label: Some(SECRET.into()),
-        plan: Some("pro".into()),
-        subscription_expires_at: None,
-        observed_at: observed_at(),
-        windows: Vec::new(),
-    };
-    let result = ControlResult::Snapshots(vec![ullage_protocol::SnapshotPayload {
-        account_id: "primary".into(),
-        usage: QueryOutcome::Complete { data: usage },
-        last_success_at: observed_at(),
-        stale: false,
-        last_error: None,
-        last_error_at: None,
-        metrics: Vec::new(),
-    }]);
-    let output = run_from(
-        ["ullage", "--output", "json", "show", "primary"],
-        &RecordingClient { result },
-    );
-    assert_eq!(output.code, ExitCode::Success);
-    assert!(!output.stdout.contains(SECRET));
-    assert!(output.stdout.contains("[redacted]"));
-
     scan_fixtures_for_live_secrets(&workspace_root());
 }
 

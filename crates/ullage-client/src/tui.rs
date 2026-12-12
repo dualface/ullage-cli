@@ -101,7 +101,6 @@ pub fn run_tui(client: &dyn ControlClient, args: &TuiArgs) -> RunOutput {
                 OutputFormat::Table,
                 false,
                 false,
-                false,
                 ColorMode::Never,
                 &RenderView {
                     metric_choice: &metric_choice,

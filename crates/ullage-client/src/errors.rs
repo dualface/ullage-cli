@@ -1,7 +1,7 @@
 //! Error envelopes, hints, and output sanitization.
 //!
 //! Everything the daemon or the user can influence is treated as hostile text:
-//! table cells are scrubbed, revealable values are redacted unless `--reveal`,
+//! table cells are scrubbed, error details are redacted unless diagnosed,
 //! and parse or control failures serialize to a stable JSON envelope.
 
 use std::ffi::OsString;
@@ -11,8 +11,8 @@ use clap::error::{ContextKind, ContextValue, ErrorKind};
 use serde::Serialize;
 use ullage_core::is_unsafe_identity_character as is_unsafe_control;
 use ullage_protocol::{
-    Account, AccountError, AuthState, ControlError, ControlResult, ProviderError, QueryOutcome,
-    RegistryError, SubscriptionUsage,
+    AccountError, AuthState, ControlError, ControlResult, ProviderError, QueryOutcome,
+    RegistryError,
 };
 
 use crate::cli::{Cli, OutputFormat};
@@ -452,74 +452,6 @@ pub(crate) fn redact_error_details(result: &mut ControlResult, diagnose: bool) {
     }
 }
 
-pub(crate) fn redact_revealable_values(result: &mut ControlResult) {
-    match result {
-        ControlResult::Accounts(accounts) => {
-            for account in accounts {
-                redact_account(account);
-            }
-        }
-        ControlResult::Account(account) => redact_account(account),
-        ControlResult::Probe(payload) => match &mut payload.usage {
-            QueryOutcome::Complete { data } | QueryOutcome::Partial { data, .. } => {
-                redact_usage(data);
-            }
-        },
-        ControlResult::Snapshots(snapshots) => {
-            for snapshot in snapshots {
-                match &mut snapshot.usage {
-                    QueryOutcome::Complete { data } | QueryOutcome::Partial { data, .. } => {
-                        redact_usage(data);
-                    }
-                }
-            }
-        }
-        ControlResult::AuthChallenge(challenge) => {
-            challenge.flow_id = "[redacted]".into();
-            if challenge.verification_uri.is_some() {
-                challenge.verification_uri = Some("[redacted]".into());
-            }
-            if challenge.user_code.is_some() {
-                challenge.user_code = Some("[redacted]".into());
-            }
-        }
-        ControlResult::AuthState(state) => match state {
-            // `account_key` needs no redaction: it is already a digest, which
-            // is all anything compares.
-            AuthState::Authenticated { account_label, .. } => {
-                if account_label.is_some() {
-                    *account_label = Some("[redacted]".into());
-                }
-            }
-            AuthState::Invalid { .. } => {}
-            AuthState::Pending { flow_id, .. } => *flow_id = "[redacted]".into(),
-            AuthState::NotAuthenticated => {}
-        },
-        ControlResult::DaemonStatus(_)
-        | ControlResult::PairCode(_)
-        | ControlResult::Devices(_)
-        | ControlResult::Providers(_)
-        | ControlResult::Workspaces(_)
-        | ControlResult::Workspace(_)
-        | ControlResult::Usage(_)
-        | ControlResult::Ack
-        | ControlResult::Error(_)
-        | ControlResult::ProtocolMismatch { .. } => {}
-    }
-}
-
-fn redact_account(account: &mut Account) {
-    if account.label.is_some() {
-        account.label = Some("[redacted]".into());
-    }
-}
-
-fn redact_usage(usage: &mut SubscriptionUsage) {
-    if usage.account_label.is_some() {
-        usage.account_label = Some("[redacted]".into());
-    }
-}
-
 pub(crate) fn sanitize_partial_failure_controls(result: &mut ControlResult) {
     match result {
         ControlResult::Probe(payload) => redact_unsafe_failure_text(&mut payload.usage),
@@ -557,14 +489,8 @@ fn redact_failures<T>(outcome: &mut QueryOutcome<T>, diagnose: bool) {
     }
 }
 
-pub(crate) fn display_sensitive(value: &str, reveal: bool) -> String {
-    if reveal {
-        sanitize_cell(value).into()
-    } else if value.is_empty() {
-        "-".into()
-    } else {
-        "[redacted]".into()
-    }
+pub(crate) fn display_sensitive(value: &str) -> String {
+    sanitize_cell(value).into()
 }
 
 #[cfg(test)]
@@ -586,7 +512,7 @@ mod error_guidance_tests {
 
     #[test]
     fn missing_subcommand_context_uses_command_path() {
-        let error = Cli::try_parse_from(["ullage", "account", "--reveal"]).unwrap_err();
+        let error = Cli::try_parse_from(["ullage", "account", "--raw"]).unwrap_err();
         assert_eq!(error.kind(), ErrorKind::MissingSubcommand);
         let parent = match error.get(ContextKind::InvalidSubcommand) {
             Some(ContextValue::String(parent)) => parent.as_str(),

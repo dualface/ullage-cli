@@ -17,8 +17,7 @@ use ullage_protocol::{
 use crate::cli::{ColorMode, OutputFormat};
 use crate::errors::{
     control_error_kind, display_sensitive, error_hint_for_control, error_output,
-    error_output_with_options, json_line, redact_error_details, redact_revealable_values,
-    result_exit_code, with_diagnostic,
+    error_output_with_options, json_line, redact_error_details, result_exit_code, with_diagnostic,
 };
 use crate::table::{
     Cell, Palette, Style, SummaryLayout, measure_summary_layout, relative_past, render_line,
@@ -77,7 +76,6 @@ fn persisted_metric_filter(saved: &[String]) -> MetricFilter {
 
 pub(crate) fn human_result(
     result: &ControlResult,
-    reveal: bool,
     raw: bool,
     diagnose: bool,
     palette: &Palette,
@@ -105,32 +103,27 @@ pub(crate) fn human_result(
                 .collect::<Vec<_>>();
             render_table(&["PROVIDER", "NAME", "CAPABILITIES"], &rows, palette)
         }
-        ControlResult::Accounts(accounts) => render_accounts(accounts, reveal, palette),
-        ControlResult::Account(account) if account_with_metrics => {
-            render_account(account, reveal, palette)
-        }
+        ControlResult::Accounts(accounts) => render_accounts(accounts, palette),
+        ControlResult::Account(account) if account_with_metrics => render_account(account, palette),
         // Mutation commands and the login flow keep the one-row table they
         // have always printed.
-        ControlResult::Account(account) => render_legacy_account(account, reveal, palette),
-        ControlResult::Probe(payload) => render_probe(payload, reveal, raw, diagnose, palette),
+        ControlResult::Account(account) => render_legacy_account(account, palette),
+        ControlResult::Probe(payload) => render_probe(payload, raw, diagnose, palette),
         ControlResult::Snapshots(snapshots) => {
-            render_snapshots(snapshots, reveal, raw, diagnose, palette, metric_choice)
+            render_snapshots(snapshots, raw, diagnose, palette, metric_choice)
         }
         ControlResult::AuthChallenge(challenge) => render_pairs(
             &[
                 ("AUTH", Cell::new("pending")),
                 ("METHOD", Cell::new(auth_method_name(&challenge.method))),
-                (
-                    "FLOW",
-                    Cell::new(display_sensitive(&challenge.flow_id, reveal)),
-                ),
+                ("FLOW", Cell::new(display_sensitive(&challenge.flow_id))),
                 (
                     "URI",
                     Cell::new(
                         challenge
                             .verification_uri
                             .as_deref()
-                            .map(|value| display_sensitive(value, reveal))
+                            .map(display_sensitive)
                             .unwrap_or_else(|| "-".into()),
                     ),
                 ),
@@ -140,7 +133,7 @@ pub(crate) fn human_result(
                         challenge
                             .user_code
                             .as_deref()
-                            .map(|value| display_sensitive(value, reveal))
+                            .map(display_sensitive)
                             .unwrap_or_else(|| "-".into()),
                     ),
                 ),
@@ -296,14 +289,14 @@ pub(crate) fn render_stopped_service(
     }
 }
 
-fn render_accounts(accounts: &[Account], reveal: bool, palette: &Palette) -> String {
+fn render_accounts(accounts: &[Account], palette: &Palette) -> String {
     let rows = accounts
         .iter()
         .map(|account| {
             vec![
                 Cell::new(account.id.as_str()),
                 Cell::new(account.provider.as_str()),
-                label_cell(account, reveal),
+                label_cell(account),
                 Cell::new(account.enabled.to_string()),
                 Cell::new(metrics_cell(&account.metrics)),
             ]
@@ -318,13 +311,13 @@ fn render_accounts(accounts: &[Account], reveal: bool, palette: &Palette) -> Str
 
 /// The single-row table that account mutations printed before the metric
 /// filter existed.
-fn render_legacy_account(account: &Account, reveal: bool, palette: &Palette) -> String {
+fn render_legacy_account(account: &Account, palette: &Palette) -> String {
     render_table(
         &["ACCOUNT", "PROVIDER", "LABEL", "ENABLED"],
         &[vec![
             Cell::new(account.id.as_str()),
             Cell::new(account.provider.as_str()),
-            label_cell(account, reveal),
+            label_cell(account),
             Cell::new(account.enabled.to_string()),
         ]],
         palette,
@@ -332,12 +325,12 @@ fn render_legacy_account(account: &Account, reveal: bool, palette: &Palette) -> 
 }
 
 /// One account as key-value rows, so the stored metric filter has its own line.
-fn render_account(account: &Account, reveal: bool, palette: &Palette) -> String {
+fn render_account(account: &Account, palette: &Palette) -> String {
     render_pairs(
         &[
             ("ACCOUNT", Cell::new(account.id.as_str())),
             ("PROVIDER", Cell::new(account.provider.as_str())),
-            ("LABEL", label_cell(account, reveal)),
+            ("LABEL", label_cell(account)),
             ("ENABLED", Cell::new(account.enabled.to_string())),
             ("METRICS", Cell::new(metrics_cell(&account.metrics))),
         ],
@@ -345,12 +338,12 @@ fn render_account(account: &Account, reveal: bool, palette: &Palette) -> String 
     )
 }
 
-fn label_cell(account: &Account, reveal: bool) -> Cell {
+fn label_cell(account: &Account) -> Cell {
     Cell::new(
         account
             .label
             .as_deref()
-            .map(|value| display_sensitive(value, reveal))
+            .map(display_sensitive)
             .unwrap_or_else(|| "-".into()),
     )
 }
@@ -363,15 +356,9 @@ fn metrics_cell(metrics: &[String]) -> String {
     }
 }
 
-fn render_probe(
-    payload: &ProbePayload,
-    reveal: bool,
-    raw: bool,
-    diagnose: bool,
-    palette: &Palette,
-) -> String {
+fn render_probe(payload: &ProbePayload, raw: bool, diagnose: bool, palette: &Palette) -> String {
     if raw {
-        return render_usage_outcome(&payload.usage, reveal, diagnose, palette, Vec::new());
+        return render_usage_outcome(&payload.usage, diagnose, palette, Vec::new());
     }
     let filter = ResolvedMetricFilter::persisted(&payload.metrics);
     let mut block = account_section_header(&payload.account_id, &payload.usage, false, palette);
@@ -379,7 +366,6 @@ fn render_probe(
         &payload.usage,
         false,
         &SummaryRender {
-            reveal,
             diagnose,
             palette,
             now: Utc::now(),
@@ -392,7 +378,6 @@ fn render_probe(
 
 fn render_snapshots(
     snapshots: &[SnapshotPayload],
-    reveal: bool,
     raw: bool,
     diagnose: bool,
     palette: &Palette,
@@ -438,7 +423,6 @@ fn render_snapshots(
                 };
                 block.push_str(&render_usage_outcome(
                     &snapshot.usage,
-                    reveal,
                     diagnose,
                     palette,
                     vec![("STATUS", status)],
@@ -456,7 +440,6 @@ fn render_snapshots(
                     &snapshot.usage,
                     snapshot.stale,
                     &SummaryRender {
-                        reveal,
                         diagnose,
                         palette,
                         now,
@@ -506,7 +489,6 @@ fn account_section_header(
 /// The rendering state shared by every summary block of one invocation.
 #[derive(Clone, Copy)]
 struct SummaryRender<'a> {
-    reveal: bool,
     diagnose: bool,
     palette: &'a Palette,
     now: DateTime<Utc>,
@@ -527,7 +509,6 @@ fn render_usage_summary(
     filter: &ResolvedMetricFilter,
 ) -> String {
     let SummaryRender {
-        reveal,
         diagnose,
         palette,
         now,
@@ -543,7 +524,7 @@ fn render_usage_summary(
             Style::Warning,
             palette,
         );
-        output.push_str(&render_usage(usage, reveal, palette, Vec::new()));
+        output.push_str(&render_usage(usage, palette, Vec::new()));
         output.push_str(&render_summary_notes(
             &summary, outcome, stale, diagnose, palette,
         ));
@@ -637,15 +618,14 @@ fn snapshot_provider(usage: &QueryOutcome<SubscriptionUsage>) -> &str {
 
 fn render_usage_outcome(
     outcome: &QueryOutcome<SubscriptionUsage>,
-    reveal: bool,
     diagnose: bool,
     palette: &Palette,
     leading: Vec<(&'static str, Cell)>,
 ) -> String {
     match outcome {
-        QueryOutcome::Complete { data } => render_usage(data, reveal, palette, leading),
+        QueryOutcome::Complete { data } => render_usage(data, palette, leading),
         QueryOutcome::Partial { data, failures } => {
-            let mut output = render_usage(data, reveal, palette, leading);
+            let mut output = render_usage(data, palette, leading);
             output.push_str(&render_pairs(
                 &[(
                     "WARNING",
@@ -673,7 +653,6 @@ fn render_usage_outcome(
 
 fn render_usage(
     usage: &SubscriptionUsage,
-    reveal: bool,
     palette: &Palette,
     mut pairs: Vec<(&'static str, Cell)>,
 ) -> String {
@@ -684,7 +663,7 @@ fn render_usage(
             usage
                 .account_label
                 .as_deref()
-                .map(|value| display_sensitive(value, reveal))
+                .map(display_sensitive)
                 .unwrap_or_else(|| "-".into()),
         ),
     ));
@@ -811,7 +790,6 @@ impl MetricFilterChoice {
 pub(crate) fn render_result(
     result: ControlResult,
     format: OutputFormat,
-    reveal: bool,
     raw: bool,
     diagnose: bool,
     color: ColorMode,
@@ -843,14 +821,10 @@ pub(crate) fn render_result(
         OutputFormat::Json | OutputFormat::PrettyJson => {
             let mut output_result = result.clone();
             redact_error_details(&mut output_result, diagnose);
-            if !reveal {
-                redact_revealable_values(&mut output_result);
-            }
             json_line(&output_result, format == OutputFormat::PrettyJson)
         }
         OutputFormat::Table => human_result(
             &result,
-            reveal,
             raw,
             diagnose,
             &Palette::from_mode(color),
