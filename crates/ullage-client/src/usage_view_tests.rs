@@ -319,6 +319,7 @@ fn rows_with_nothing_in_common_are_left_alone() {
 fn snapshot(provider: &str, account_id: &str) -> SnapshotPayload {
     SnapshotPayload {
         account_id: account_id.into(),
+        label: None,
         usage: QueryOutcome::Complete {
             data: SubscriptionUsage {
                 provider: ProviderId::new(provider),
@@ -388,17 +389,58 @@ fn a_title_names_the_provider_the_plan_and_the_account_without_control_character
                 provider: "claude".into(),
                 plan: Some("max_20x".into()),
                 account: "personal".into(),
+                label: None,
             },
             UsageTitle {
                 provider: "codex".into(),
                 plan: None,
                 account: "work".into(),
+                label: None,
             },
             UsageTitle {
                 provider: "cursor".into(),
                 plan: None,
                 account: "[redacted]".into(),
+                label: None,
             },
+        ]
+    );
+}
+
+#[test]
+fn a_title_prefers_the_configured_label_over_the_provider_label() {
+    let mut configured = snapshot("claude", "acct-1");
+    configured.label = Some("work".into());
+    if let QueryOutcome::Complete { data } = &mut configured.usage {
+        data.account_label = Some("person@example.test".into());
+    }
+
+    let mut fallback = snapshot("codex", "acct-2");
+    fallback.label = Some("   ".into());
+    if let QueryOutcome::Complete { data } = &mut fallback.usage {
+        data.account_label = Some("team@example.test".into());
+    }
+
+    let mut unlabeled = snapshot("cursor", "acct-3");
+    if let QueryOutcome::Complete { data } = &mut unlabeled.usage {
+        data.account_label = Some("  ".into());
+    }
+
+    let mut unsafe_label = snapshot("devin", "acct-4");
+    unsafe_label.label = Some("bad\x1b[31m".into());
+
+    let cards = usage_cards(&[configured, fallback, unlabeled, unsafe_label], now());
+    let labels: Vec<(&str, Option<&str>)> = cards
+        .iter()
+        .map(|card| (card.title.provider.as_str(), card.title.label.as_deref()))
+        .collect();
+    assert_eq!(
+        labels,
+        [
+            ("claude", Some("work")),
+            ("codex", Some("team@example.test")),
+            ("cursor", None),
+            ("devin", Some("[redacted]")),
         ]
     );
 }

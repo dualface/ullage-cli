@@ -391,6 +391,9 @@ pub struct AccountStatusPayload {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct SnapshotPayload {
     pub account_id: String,
+    /// Account label configured for this account, when one is set.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
     pub usage: QueryOutcome<SubscriptionUsage>,
     pub last_success_at: DateTime<Utc>,
     pub stale: bool,

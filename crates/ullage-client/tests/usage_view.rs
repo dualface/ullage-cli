@@ -35,6 +35,7 @@ fn snapshot() -> SnapshotPayload {
     let now = Utc.with_ymd_and_hms(2026, 9, 20, 12, 0, 0).unwrap();
     SnapshotPayload {
         account_id: "personal".into(),
+        label: None,
         usage: QueryOutcome::Complete {
             data: SubscriptionUsage {
                 provider: ProviderId::new("claude"),

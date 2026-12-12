@@ -431,10 +431,10 @@ ullage tui --vertical
 
 `probe` 查询提供方并持久化快照。`show` 读取已持久化的快照，不调用提供方。
 
-`tui` 将全部已持久化快照读入 alternate screen 视图。每个订阅是一个圆角方框，上框线里嵌着 `提供方  套餐  账户`，框与框之间空一行；行的读法与 `show` 完全一致，并额外给出每个窗口距离重置的等待时间：
+`tui` 将全部已持久化快照读入 alternate screen 视图。每个订阅是一个圆角方框，上框线里嵌着 `提供方  标签`（未设置标签时回退为账户 ID），框与框之间空一行；行的读法与 `show` 完全一致，并额外给出每个窗口距离重置的等待时间：
 
 ```console
-╭─ claude  max_20x  personal ────────────╮
+╭─ claude  personal ─────────────────────╮
 │ 5h      remains 91%   3h05m ┄━━━━━━━━━ │
 │ weekly  used up     ◦◉◉◉◉◉◉ ┄┄┄┄┄┄┄┄┄┄ │
 │ fable   remains 25% ◆ 12d ◆ ┄┄┄┄┄┄┄━━━ │

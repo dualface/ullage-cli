@@ -101,6 +101,7 @@ pub fn empty_usage() -> SubscriptionUsage {
 pub fn snapshot(account_id: &str, usage: QueryOutcome<SubscriptionUsage>) -> SnapshotPayload {
     SnapshotPayload {
         account_id: account_id.into(),
+        label: None,
         usage,
         last_success_at: Utc.with_ymd_and_hms(2026, 8, 27, 12, 0, 0).unwrap(),
         stale: false,

@@ -17,6 +17,7 @@ fn usage(provider: &str) -> SubscriptionUsage {
 fn snapshot(account_id: &str, provider: &str) -> SnapshotPayload {
     SnapshotPayload {
         account_id: account_id.into(),
+        label: None,
         usage: QueryOutcome::Complete {
             data: usage(provider),
         },
@@ -66,6 +67,7 @@ fn snapshot_headers_redact_control_characters_in_ids() {
 fn snapshot_headers_read_provider_from_partial_outcomes() {
     let snapshots = [SnapshotPayload {
         account_id: "primary".into(),
+        label: None,
         usage: QueryOutcome::Partial {
             data: usage("cursor"),
             failures: Vec::new(),
@@ -93,6 +95,7 @@ fn summary_headers_redact_control_characters_in_ids_and_plans() {
     let output = render_snapshots(
         &[SnapshotPayload {
             account_id: "good\r==== ACCOUNT evil (x) ====".into(),
+            label: None,
             usage: QueryOutcome::Complete { data },
             last_success_at: Utc.with_ymd_and_hms(2026, 8, 27, 12, 0, 0).unwrap(),
             stale: false,
@@ -191,6 +194,7 @@ fn diagnose_redacts_control_characters_in_partial_failure_scope() {
 
     let snapshots = [SnapshotPayload {
         account_id: "primary".into(),
+        label: None,
         usage: QueryOutcome::Partial {
             data: usage("claude"),
             failures: vec![PartialFailure {

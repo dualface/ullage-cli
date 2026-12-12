@@ -385,10 +385,14 @@ impl ControlService {
                             ControlResult::Error(probe_control_error(error))
                         }
                         Ok(snapshot) => ControlResult::Snapshots({
-                            let metrics = account_metrics(&self.engine, &id).await;
+                            let config = self.engine.account_config(&id).await;
+                            let label = config.as_ref().and_then(|c| c.query.account_label.clone());
+                            let metrics = config.map(|c| c.metrics).unwrap_or_default();
                             snapshot
                                 .into_iter()
-                                .map(|snapshot| snapshot_payload(snapshot, &metrics))
+                                .map(|snapshot| {
+                                    snapshot_payload(snapshot, label.clone(), &metrics)
+                                })
                                 .collect()
                         }),
                     }
@@ -397,7 +401,11 @@ impl ControlService {
                     let mut snapshots = Vec::new();
                     for config in self.engine.account_configs().await {
                         if let Some(snapshot) = self.engine.show(&config.id).await {
-                            snapshots.push(snapshot_payload(snapshot, &config.metrics));
+                            snapshots.push(snapshot_payload(
+                                snapshot,
+                                config.query.account_label,
+                                &config.metrics,
+                            ));
                         }
                     }
                     ControlResult::Snapshots(snapshots)

@@ -86,9 +86,10 @@ pub(crate) fn card_lines(card: &Card, width: u16, measured: &RowLayout) -> Vec<L
     lines
 }
 
-/// `╭─ provider  plan  account ───╮`: the title embedded in the top border,
-/// the provider lit and the rest quiet. Below six cells there is no room for
-/// a readable title, so the border runs plain.
+/// `╭─ provider  label ───╮`: the title embedded in the top border,
+/// the provider lit and the label quiet (falling back to the account id when
+/// no label is set). Below six cells there is no room for a readable title,
+/// so the border runs plain.
 fn title_border(title: &CardTitle, width: u16) -> Line<'static> {
     let dim = Style::default().add_modifier(Modifier::DIM);
     let width = usize::from(width);
@@ -162,9 +163,9 @@ fn frame_line(inner: Line<'static>, width: u16) -> Line<'static> {
 }
 
 /// The title as styled spans clipped to `budget` cells: the provider lit,
-/// the plan and the account quiet beside it. Whitespace separates them, so
-/// no punctuation has to be picked that a terminal might render two cells
-/// wide.
+/// followed by the account label (or the account id when no label is set)
+/// quiet beside it. Whitespace separates them, so no punctuation has to be
+/// picked that a terminal might render two cells wide.
 pub(crate) fn title_spans(title: &CardTitle, budget: usize) -> Vec<Span<'static>> {
     let mut spans = Vec::new();
     let mut used = 0;
@@ -189,8 +190,8 @@ pub(crate) fn title_spans(title: &CardTitle, budget: usize) -> Vec<Span<'static>
             .add_modifier(Modifier::BOLD),
         &mut spans,
     );
-    push(title.plan.as_deref().unwrap_or(""), quiet, &mut spans);
-    push(&title.account, quiet, &mut spans);
+    let label = title.label.as_deref().unwrap_or(&title.account);
+    push(label, quiet, &mut spans);
     spans
 }
 

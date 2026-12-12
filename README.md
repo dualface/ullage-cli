@@ -556,12 +556,13 @@ ullage tui --vertical
 snapshots and does not call the provider.
 
 `tui` reads all persisted snapshots into an alternate-screen view. Each
-subscription is a rounded box with `provider  plan  account` embedded in the
-top border, a blank row between bands, and rows that read exactly as `show`
-does plus the wait until each window resets:
+subscription is a rounded box with `provider  label` embedded in the top border
+(falling back to the account id when no label is set), a blank row between
+bands, and rows that read exactly as `show` does plus the wait until each
+window resets:
 
 ```console
-╭─ claude  max_20x  personal ────────────╮
+╭─ claude  personal ─────────────────────╮
 │ 5h      remains 91%   3h05m ┄━━━━━━━━━ │
 │ weekly  used up     ◦◉◉◉◉◉◉ ┄┄┄┄┄┄┄┄┄┄ │
 │ fable   remains 25% ◆ 12d ◆ ┄┄┄┄┄┄┄━━━ │

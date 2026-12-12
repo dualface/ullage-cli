@@ -1845,7 +1845,23 @@ async fn control_service_supports_status_auth_probe_show_and_version_checks() {
             },
         ))
         .await;
-    assert!(matches!(show.result, ControlResult::Snapshots(ref values) if values.len() == 1));
+    assert!(matches!(
+        show.result,
+        ControlResult::Snapshots(ref values)
+            if values.len() == 1 && values[0].label.as_deref() == Some("primary")
+    ));
+
+    let show_all = service
+        .handle(ControlRequest::new(
+            "show-all",
+            ControlCommand::Show { account_id: None },
+        ))
+        .await;
+    assert!(matches!(
+        show_all.result,
+        ControlResult::Snapshots(ref values)
+            if values.len() == 1 && values[0].label.as_deref() == Some("primary")
+    ));
 
     let response = service
         .handle(ControlRequest::new(

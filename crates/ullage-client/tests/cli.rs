@@ -2736,6 +2736,7 @@ fn show_separates_multiple_accounts_with_section_headers() {
                 ),
                 SnapshotPayload {
                     account_id: "secondary".into(),
+                    label: None,
                     usage: QueryOutcome::Partial {
                         data: secondary,
                         failures: vec![PartialFailure {
@@ -3754,6 +3755,7 @@ fn the_raw_fallback_still_carries_stale_partial_and_limit_notices() {
             request,
             ControlResult::Snapshots(vec![SnapshotPayload {
                 account_id: "primary".into(),
+                label: None,
                 usage: QueryOutcome::Partial {
                     data: usage,
                     failures: vec![PartialFailure {

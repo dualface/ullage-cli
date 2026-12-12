@@ -147,13 +147,15 @@ pub struct UsageCard {
     pub notices: Vec<UsageNotice>,
 }
 
-/// The three names that identify a subscription, free of control
-/// characters.
+/// The names that identify a subscription, free of control characters.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UsageTitle {
     pub provider: String,
     pub plan: Option<String>,
     pub account: String,
+    /// Display label for the account: the configured account label when set,
+    /// falling back to the provider-reported account label.
+    pub label: Option<String>,
 }
 
 /// A problem with the whole card rather than with one row.
@@ -349,22 +351,31 @@ fn usage_card(snapshot: &SnapshotPayload, now: DateTime<Utc>) -> UsageCard {
         notices.push(UsageNotice::NoMetrics);
     }
     UsageCard {
-        title: usage_title(usage, &snapshot.account_id),
+        title: usage_title(usage, snapshot.label.as_deref(), &snapshot.account_id),
         rows: usage_rows(&summary, now),
         notices,
     }
 }
 
-fn usage_title(usage: &SubscriptionUsage, account_id: &str) -> UsageTitle {
+fn usage_title(
+    usage: &SubscriptionUsage,
+    configured_label: Option<&str>,
+    account_id: &str,
+) -> UsageTitle {
     UsageTitle {
         provider: sanitize_cell(usage.provider.as_str()).to_owned(),
-        plan: usage
-            .plan
-            .as_deref()
-            .filter(|plan| !plan.trim().is_empty())
-            .map(|plan| sanitize_cell(plan).to_owned()),
+        plan: non_blank_cell(usage.plan.as_deref()),
         account: sanitize_cell(account_id).to_owned(),
+        label: non_blank_cell(configured_label)
+            .or_else(|| non_blank_cell(usage.account_label.as_deref())),
     }
+}
+
+fn non_blank_cell(value: Option<&str>) -> Option<String> {
+    value
+        .map(str::trim)
+        .filter(|text| !text.is_empty())
+        .map(|text| sanitize_cell(text).to_owned())
 }
 
 fn usage_data(outcome: &QueryOutcome<SubscriptionUsage>) -> &SubscriptionUsage {

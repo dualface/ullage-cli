@@ -175,6 +175,7 @@ fn account_and_payload_metrics_round_trip_and_default_to_empty() {
     };
     let snapshot = SnapshotPayload {
         account_id: "account-1".into(),
+        label: Some("work".into()),
         usage: QueryOutcome::Complete {
             data: usage.clone(),
         },
@@ -185,19 +186,18 @@ fn account_and_payload_metrics_round_trip_and_default_to_empty() {
         metrics: vec!["usage".into()],
     };
     let json = serde_json::to_value(&snapshot).unwrap();
+    assert_eq!(json["label"], serde_json::json!("work"));
     assert_eq!(json["metrics"], serde_json::json!(["usage"]));
     assert_eq!(
         serde_json::from_value::<SnapshotPayload>(json.clone()).unwrap(),
         snapshot
     );
     let mut legacy = json;
+    legacy.as_object_mut().unwrap().remove("label");
     legacy.as_object_mut().unwrap().remove("metrics");
-    assert!(
-        serde_json::from_value::<SnapshotPayload>(legacy)
-            .unwrap()
-            .metrics
-            .is_empty()
-    );
+    let decoded = serde_json::from_value::<SnapshotPayload>(legacy).unwrap();
+    assert_eq!(decoded.label, None);
+    assert!(decoded.metrics.is_empty());
 
     let probe = ProbePayload {
         account_id: "account-1".into(),
@@ -484,6 +484,7 @@ fn control_wire_types_round_trip_every_variant() {
         }),
         ControlResult::Snapshots(vec![SnapshotPayload {
             account_id: "account-1".into(),
+            label: Some("work".into()),
             usage: outcome.clone(),
             last_success_at: observed_at,
             stale: true,

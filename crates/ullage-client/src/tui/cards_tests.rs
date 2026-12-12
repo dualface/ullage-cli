@@ -24,6 +24,7 @@ fn title() -> CardTitle {
         provider: "claude".into(),
         plan: Some("max_20x".into()),
         account: "acct-1".into(),
+        label: Some("work".into()),
     }
 }
 
@@ -188,7 +189,9 @@ fn a_card_is_a_rounded_box_with_its_title_in_the_top_border() {
 
     assert!(top.starts_with("╭─ "), "{top}");
     assert!(top.ends_with('╮'), "{top}");
-    assert!(top.contains("claude  max_20x  acct-1"), "{top}");
+    assert!(top.contains("claude  work"), "{top}");
+    assert!(!top.contains("max_20x"), "{top}");
+    assert!(!top.contains("acct-1"), "{top}");
     assert_eq!(UnicodeWidthStr::width(top.as_str()), 42, "{top}");
     assert!(bottom.starts_with('╰'), "{bottom}");
     assert!(bottom.ends_with('╯'), "{bottom}");
@@ -296,19 +299,29 @@ fn the_narrowest_row_keeps_a_wordy_reading_when_there_is_no_amount() {
 }
 
 #[test]
-fn the_title_names_the_provider_first_and_keeps_the_rest_quiet() {
+fn the_title_names_the_provider_and_label_without_plan_or_account_id() {
     let spans = title_spans(&title(), 42);
     let text: String = spans.iter().map(|span| span.content.as_ref()).collect();
 
-    assert_eq!(text, "claude  max_20x  acct-1");
+    assert_eq!(text, "claude  work");
     assert!(
         spans[0].style.add_modifier.contains(Modifier::BOLD),
         "{:?}",
         spans[0].style
     );
-    // The quiet names are dim, and nothing is padded to the card width.
+    // The label is dim, and nothing is padded to the card width.
     let last = spans.last().unwrap();
     assert!(last.style.add_modifier.contains(Modifier::DIM), "{last:?}");
+}
+
+#[test]
+fn the_title_falls_back_to_the_account_id_when_no_label_is_set() {
+    let mut unlabeled = title();
+    unlabeled.label = None;
+    let spans = title_spans(&unlabeled, 42);
+    let text: String = spans.iter().map(|span| span.content.as_ref()).collect();
+
+    assert_eq!(text, "claude  acct-1");
 }
 
 #[test]

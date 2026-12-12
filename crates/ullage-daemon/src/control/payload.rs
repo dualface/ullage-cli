@@ -88,9 +88,14 @@ pub(super) async fn account_metrics(engine: &DaemonEngine, account_id: &AccountI
         .unwrap_or_default()
 }
 
-pub(super) fn snapshot_payload(snapshot: SnapshotRecord, metrics: &[String]) -> SnapshotPayload {
+pub(super) fn snapshot_payload(
+    snapshot: SnapshotRecord,
+    label: Option<String>,
+    metrics: &[String],
+) -> SnapshotPayload {
     SnapshotPayload {
         account_id: snapshot.account_id.to_string(),
+        label,
         usage: snapshot.usage,
         last_success_at: snapshot.last_success_at,
         stale: snapshot.stale,

@@ -33,6 +33,7 @@ fn title() -> CardTitle {
         provider: "claude".into(),
         plan: Some("max_20x".into()),
         account: "acct-1".into(),
+        label: Some("work".into()),
     }
 }
 
@@ -75,6 +76,7 @@ fn rendered_with(width: u16, height: u16, cards: &[Card], layout: Layout) -> Str
 fn snapshot(provider: &str, account_id: &str) -> SnapshotPayload {
     SnapshotPayload {
         account_id: account_id.into(),
+        label: None,
         usage: QueryOutcome::Complete {
             data: SubscriptionUsage {
                 provider: ProviderId::new(provider),
